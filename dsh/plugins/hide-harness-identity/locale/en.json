@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Strip the Harness brand from the prompt",
+    "description": "Drops the fixed Harness opener and rewrites brand text left in assembled sections, runtime context, and tool descriptions, using sentence-level neutralisation and the replace list. The preset persona and its behavioral rules are left intact; section names, tool schemas, and the session log are untouched."
+  }
+}

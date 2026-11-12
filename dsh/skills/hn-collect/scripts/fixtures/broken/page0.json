@@ -1,0 +1,17 @@
+{
+  "nbHits": 2,
+  "nbPages": 2,
+  "page": 0,
+  "hits": [
+    {
+      "objectID": "201",
+      "title": "x",
+      "url": "https://e.com/x",
+      "points": 50,
+      "num_comments": 1,
+      "created_at_i": 1792640000,
+      "author": "a"
+    }
+  ],
+  "__failOnPage": 1
+}

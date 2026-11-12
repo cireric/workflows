@@ -1,0 +1,8 @@
+# dsh-runtime-doctor — local test bundle patch
+#
+# One row registers the plugin; `domains` controls which tools are exposed.
+- insert:
+    - id: tool-runtime-doctor
+      name: '@omdsh-dev/dsh-runtime-doctor'
+      config:
+        domains: [plugin-check, security, session-health]

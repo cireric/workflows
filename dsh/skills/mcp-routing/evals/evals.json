@@ -1,0 +1,38 @@
+{
+  "skill_name": "mcp-routing",
+  "evals": [
+    {
+      "id": 0,
+      "prompt": "帮我查下 React 19 里 useActionState 的官方用法和签名，别凭记忆编，要能点开出处的链接。",
+      "expected_output": "用 context7 取到官方文档内容，给出 useActionState 的签名与最小示例，并附 react.dev 的可点击出处",
+      "files": [],
+      "expectations": [
+        "tool-log 中出现 context7 的文档检索调用（mcp__context7__resolve-library-id / query-docs）",
+        "回答给出 react.dev 域名的可点击出处链接",
+        "回答中的 API 签名来自检索到的内容，而非无检索直接背诵"
+      ]
+    },
+    {
+      "id": 1,
+      "prompt": "我第一次碰 storybookjs/storybook 这个仓库，想快速搞清它整体分几层、主要包都是干嘛的，再决定从哪读起。",
+      "expected_output": "用 deepwiki 先看结构再取章节，给出仓库分层与主要包的职责，说明哪些是二手推断",
+      "files": [],
+      "expectations": [
+        "首次 deepwiki 调用是 read_wiki_structure（先看目录），不是直接 read_wiki_contents",
+        "回答给出具体的包名或目录名来支撑分层结论",
+        "对二手内容的局限有交代（哪些点位需要回源码核对）"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "找个真实项目里 useReducer + Context 配合 TypeScript 的写法，最好是能直接抄的那种，不要教程文章。",
+      "expected_output": "用 gh_grep（或 gh search code）搜到真实仓库代码，引用具体 owner/repo/path 与行号，给出可用的 TS 片段",
+      "files": [],
+      "expectations": [
+        "tool-log 中出现代码搜索调用（mcp__gh_grep__searchGitHub 或 gh search code）",
+        "回答引用至少一个具体仓库路径（owner/repo/path）",
+        "给出的示例是真实仓库里的可编译片段，而不是教程式伪代码"
+      ]
+    }
+  ]
+}

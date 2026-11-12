@@ -1,0 +1,3 @@
+interface:
+  display_name: "GitHub to Skill"
+  short_description: "Evaluate GitHub repositories and build scoped skills"

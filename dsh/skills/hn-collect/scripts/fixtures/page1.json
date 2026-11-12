@@ -1,0 +1,31 @@
+{
+  "nbHits": 6,
+  "nbPages": 2,
+  "page": 1,
+  "hits": [
+    {
+      "objectID": "105",
+      "title": "Low score noise",
+      "url": "https://example.com/noise",
+      "points": 4,
+      "num_comments": 0,
+      "created_at_i": 1792616400,
+      "author": "someone",
+      "_tags": [
+        "story"
+      ]
+    },
+    {
+      "objectID": "106",
+      "title": "Old late bloomer",
+      "url": "https://example.com/bloomer",
+      "points": 800,
+      "num_comments": 300,
+      "created_at_i": 1792544400,
+      "author": "someone",
+      "_tags": [
+        "story"
+      ]
+    }
+  ]
+}

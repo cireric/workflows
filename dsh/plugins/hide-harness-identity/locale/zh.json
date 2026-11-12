@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "去掉提示词里的 Harness 品牌",
+    "description": "删掉固定的 Harness 开场白，并把装配后残留的品牌字样（段落、运行时上下文、工具描述）按句式中和与 replace 列表改写；preset 的 persona 与行为规则原样保留，段落名、工具 schema 与会话日志不动。"
+  }
+}

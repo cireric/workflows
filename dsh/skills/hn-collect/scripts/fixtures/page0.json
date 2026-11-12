@@ -1,0 +1,55 @@
+{
+  "nbHits": 6,
+  "nbPages": 2,
+  "page": 0,
+  "hits": [
+    {
+      "objectID": "101",
+      "title": "Young fast riser",
+      "url": "https://example.com/young",
+      "points": 150,
+      "num_comments": 20,
+      "created_at_i": 1792634400,
+      "author": "someone",
+      "_tags": [
+        "story"
+      ]
+    },
+    {
+      "objectID": "102",
+      "title": "Ask HN: how do I learn this",
+      "url": null,
+      "points": 40,
+      "num_comments": 30,
+      "created_at_i": 1792623600,
+      "author": "someone",
+      "_tags": [
+        "story"
+      ]
+    },
+    {
+      "objectID": "103",
+      "title": "Established giant",
+      "url": "https://example.com/giant",
+      "points": 900,
+      "num_comments": 400,
+      "created_at_i": 1792508400,
+      "author": "someone",
+      "_tags": [
+        "story"
+      ]
+    },
+    {
+      "objectID": "104",
+      "title": "Duplicate of young",
+      "url": "https://example.com/young?utm_source=hn",
+      "points": 60,
+      "num_comments": 5,
+      "created_at_i": 1792630800,
+      "author": "someone",
+      "_tags": [
+        "story"
+      ]
+    }
+  ]
+}
