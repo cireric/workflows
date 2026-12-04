@@ -92,7 +92,10 @@ Before reporting a finding, be able to answer:
   For an inline diff or a design without file locations, cite the exact hunk or
   quote the relevant passage. Never invent locations or unseen evidence.
 - **What is the cost?** Identify the concrete misunderstanding, unnecessary
-  coupling, duplicated change, invalid state, or maintenance burden.
+  coupling, duplicated change, invalid state, or maintenance burden. When
+  claiming better maintainability, cite an evidence-backed change scenario and
+  show what each design would require modifying; if the benefit lacks evidence,
+  label it as speculative.
 - **Why this alternative?** Explain the smallest change that improves the
   situation and why it is worth its risk. Consider **keep as-is**.
 - **What could make this wrong?** Check for a domain constraint, caller,
