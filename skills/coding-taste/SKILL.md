@@ -37,6 +37,9 @@ lines are not automatically better. A good review may recommend **no change**.
 1. **Define the target.** Start with the supplied diff, files, or design.
    If none is supplied, inspect the smallest relevant change or code area that
    can be established from the request. Do not assume a full-repository audit.
+   On a diff, report costs the change introduces or materially worsens. Mention
+   existing debt only when it changes the verdict, and label it as pre-existing
+   context, not a finding against the diff.
 2. **Recover intent.** State in one sentence what the code is supposed to
    accomplish. Examine the relevant caller(s), surrounding implementation,
    tests/types, and documented compatibility or domain constraints. Expand
@@ -85,8 +88,9 @@ Use these as questions, **not a checklist or a quota**.
 
 Before reporting a finding, be able to answer:
 
-- **Where?** Give a verified `file:line` anchor (and relevant call site if
-  needed). Never invent line numbers or claim to have read unseen files.
+- **Where?** Cite a verified `file:line` for code, with a call site if useful.
+  For an inline diff or a design without file locations, cite the exact hunk or
+  quote the relevant passage. Never invent locations or unseen evidence.
 - **What is the cost?** Identify the concrete misunderstanding, unnecessary
   coupling, duplicated change, invalid state, or maintenance burden.
 - **Why this alternative?** Explain the smallest change that improves the
@@ -94,9 +98,9 @@ Before reporting a finding, be able to answer:
 - **What could make this wrong?** Check for a domain constraint, caller,
   compatibility dependency, or performance reason that justifies the design.
 
-Classify evidence as **verified** (seen in code), **inferred** (plausible but
-unconfirmed), or **unknown**. Do not present inferences as facts. If a crucial
-file cannot be inspected, state the limit rather than manufacturing certainty.
+Distinguish **verified** observations in the reviewed material from **inferred**
+consequences and **unknowns**. A verified anchor does not make an inferred
+consequence a fact. If crucial evidence is unavailable, state the limit.
 
 ## Decision rules
 
@@ -118,13 +122,13 @@ file cannot be inspected, state the limit rather than manufacturing certainty.
 
 ## Output contract
 
-**Verdict** (1–3 sentences): what the code is trying to do; whether its design
-is proportionate; the highest-leverage improvement, if any.
+**Verdict** (1–3 sentences): what the code or design is trying to do; whether
+it is proportionate; the highest-leverage improvement, if any.
 
 **Findings** (0–5, most important first):
 
-- `major | minor` — `path/to/file.ext:line` — concise title
-  - **Evidence:** the observed code/caller and the specific cost.
+- `major | minor` — verified source anchor (see Evidence gate) — concise title
+  - **Evidence:** what the source shows and the specific cost; label inferences.
   - **Direction:** smallest reasonable improvement; include a trade-off or
     reason to keep the current design.
   - **Confidence:** high / medium / low, with any missing evidence noted.

@@ -8,9 +8,10 @@
 //   node curate.mjs --out <dir>            只报告，不改文件
 //   node curate.mjs --out <dir> --apply    备份后把候选移到 archive-cold.jsonl
 
-import { readFile, writeFile, rename, copyFile } from 'node:fs/promises'
+import { readFile, writeFile, rename, copyFile, readdir, unlink } from 'node:fs/promises'
 import { join, dirname } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { runRender } from './render.mjs'
 
 const DAY = 86400000
 export const HOT_DAYS = 14
@@ -59,13 +60,15 @@ const HELP = '用法：node curate.mjs --out <档案目录> [选项]\n\n' +
   '  --min-observations <N>  observations 不超过 N 才算「瞬间热度」（默认 1）\n' +
   '  --keep-tagged           有标签的一律保留\n' +
   '  --apply                 备份后把候选移到 archive-cold.jsonl\n' +
+  '  --keep-backups <n>      只保留最近 n 个 archive.jsonl.bak.*（默认 5；0 = 全部保留）\n' +
+  '  --no-render             --apply 之后不自动重渲染 index.html\n' +
   '  --now <iso>             注入当前时间\n' +
   '  --help                  打印本说明\n\n' +
   '默认 dry-run：只报告，不改任何文件。注意 --min-age-days 设得太小会把刚收的新帖\n' +
   '（observations 还是 1）当成噪音，务必配合时间下限使用。'
 
 export function parseArgs(argv) {
-  const out = { out: 'docs/hackernews', minAgeDays: COLD_DAYS, minObs: 1, keepTagged: false, apply: false, help: false }
+  const out = { out: 'docs/hackernews', minAgeDays: COLD_DAYS, minObs: 1, keepTagged: false, apply: false, keepBackups: 5, render: true, help: false }
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]
     const next = () => {
@@ -79,6 +82,8 @@ export function parseArgs(argv) {
       case '--min-observations': out.minObs = Number(next()); break
       case '--keep-tagged': out.keepTagged = true; break
       case '--apply': out.apply = true; break
+      case '--keep-backups': out.keepBackups = Number(next()); break
+      case '--no-render': out.render = false; break
       case '--now': out.now = next(); break
       case '--help': out.help = true; break
       default: throw new Error('未知参数: ' + a)
@@ -158,6 +163,14 @@ export async function runCuration(opts = {}) {
   const backupPath = archivePath + '.bak.' + stamp
   await copyFile(archivePath, backupPath)
 
+  // 备份保留：默认只留最近 5 个，避免 .bak 无限堆积
+  const keepBackups = Number(opts.keepBackups ?? 5)
+  if (Number.isFinite(keepBackups) && keepBackups > 0) {
+    const dir = dirname(archivePath)
+    const backups = (await readdir(dir)).filter((f) => /^archive\.jsonl\.bak\./.test(f)).sort().reverse()
+    for (const file of backups.slice(keepBackups)) await unlink(join(dir, file))
+  }
+
   const coldPath = join(out, 'archive-cold.jsonl')
   let coldLines = []
   try {
@@ -178,7 +191,14 @@ export async function runCuration(opts = {}) {
   stdout('')
   stdout('[apply] 备份 ' + backupPath)
   stdout('[apply] ' + candidates.length + ' 条移到 archive-cold.jsonl；archive.jsonl 剩 ' + kept.length + ' 条')
-  stdout('[apply] 记得重跑 render.mjs 刷新 index.html')
+  if (opts.render !== false) {
+    try {
+      await runRender({ out, now: new Date(nowMs).toISOString(), stdout })
+      stdout('[apply] index.html 已重新生成（冷档视图用 render --include-cold）')
+    } catch (err) {
+      stdout('[warn] index.html 生成失败（档案已正常写入）：' + (err?.message ?? String(err)))
+    }
+  }
   return { exitCode: 0, tiers, candidates }
 }
 

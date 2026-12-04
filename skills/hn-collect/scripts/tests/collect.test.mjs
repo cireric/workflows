@@ -4,7 +4,7 @@ import { mkdtemp, readFile, writeFile, rm, readdir } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { runCollect } from '../collect.mjs'
+import { runCollect, buildNumericFilters } from '../collect.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const FIXTURES = join(HERE, '..', 'fixtures')
@@ -386,4 +386,37 @@ test('未知参数返回退出码 2', async () => {
   const code = await runCli(['--nope'], { stdout: () => {}, stderr: (s) => errs.push(s) })
   assert.equal(code, 2)
   assert.match(errs.join('\n'), /未知参数/)
+})
+
+test('网络查询带窗口上下界：过去的 --now 不会把最新帖混进来', () => {
+  // 只给下界时，Algolia 会返回「窗口起点至今」的最新 1000 条，补档区间被挤掉。
+  const filters = buildNumericFilters(1000000, 72, 3)
+  assert.equal(filters, 'created_at_i>740800,created_at_i<1000000,points>3')
+})
+
+test('--merge-only 合并标签、删 review、不写 state、不联网', async () => {
+  const dir = await tmp()
+  await run(dir)
+  const stateBefore = await readFile(join(dir, '.state.json'), 'utf8')
+  const rows = (await readFile(join(dir, 'archive.jsonl'), 'utf8')).trim().split('\n').map(JSON.parse)
+  const target = rows.find((r) => r.tag_status === 'pending')
+  assert.ok(target, '应有 pending 条目')
+  await writeFile(join(dir, 'review.json'), JSON.stringify({ [target.id]: { tags: ['ai'], note: 'merge-only 测试' } }), 'utf8')
+  const r = await runCollect({
+    out: dir, now: NOW, mergeOnly: true, fixture: join(dir, 'NO_SUCH_FIXTURE'),
+    top: 20, minGravity: 0.2, lateReserve: 4, window: 48, freshWindow: 0, freshPts: 0,
+    skipGapCheck: false, minInterval: 0, maxPages: null, stdout: () => {}, stderr: () => {},
+  })
+  assert.equal(r.exitCode, 0, '不应因缺少 fixture 失败——说明根本没联网取数')
+  const after = (await readFile(join(dir, 'archive.jsonl'), 'utf8')).trim().split('\n').map(JSON.parse)
+  const merged = after.find((x) => x.id === target.id)
+  assert.equal(merged.tag_status, 'tagged')
+  assert.deepEqual(merged.tags, ['ai'])
+  assert.equal(merged.note, 'merge-only 测试')
+  assert.equal(await readFile(join(dir, '.state.json'), 'utf8'), stateBefore, 'state 不应被改写')
+  const files = await readdir(dir)
+  assert.ok(!files.includes('review.json'), 'review.json 应被删除')
+  assert.ok(!files.includes('.lock'), '锁应释放')
+  assert.equal(r.summary.pending, after.filter((x) => x.tag_status === 'pending').length)
+  await rm(dir, { recursive: true, force: true })
 })

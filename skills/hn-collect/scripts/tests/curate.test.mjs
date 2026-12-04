@@ -88,3 +88,28 @@ test('--apply 把候选移到 archive-cold.jsonl 并留备份', async () => {
   assert.ok(files.some((f) => f.startsWith('archive.jsonl.bak.')), '应留下备份')
   assert.ok(!files.some((f) => f.includes('.tmp.')), '不应留下临时文件')
 })
+
+test('--apply 默认自动重渲染，--no-render 可关闭', async () => {
+  const dir = await archiveDir([rec('keep', 5), rec('old', 200)])
+  await runCuration({ out: dir, now: NOW, apply: true, stdout: () => {} })
+  assert.ok((await readdir(dir)).includes('index.html'), '--apply 后应自动生成 index.html')
+
+  const dir2 = await archiveDir([rec('old2', 200)])
+  await runCuration({ out: dir2, now: NOW, apply: true, render: false, stdout: () => {} })
+  assert.ok(!(await readdir(dir2)).includes('index.html'), '--no-render 时不应生成页面')
+  await rm(dir, { recursive: true, force: true })
+  await rm(dir2, { recursive: true, force: true })
+})
+
+test('--keep-backups 只保留最近 N 个备份', async () => {
+  const dir = await archiveDir([rec('keep', 5), rec('old', 200)])
+  for (let i = 1; i <= 6; i++) {
+    await writeFile(join(dir, 'archive.jsonl.bak.2026-01-0' + i + 'T00-00-00-000Z'), 'x', 'utf8')
+  }
+  await runCuration({ out: dir, now: NOW, apply: true, keepBackups: 3, render: false, stdout: () => {} })
+  const backups = (await readdir(dir)).filter((f) => f.startsWith('archive.jsonl.bak.'))
+  assert.equal(backups.length, 3)
+  assert.ok(backups.includes('archive.jsonl.bak.2026-01-06T00-00-00-000Z'), '应保留最新的旧备份')
+  assert.ok(!backups.includes('archive.jsonl.bak.2026-01-01T00-00-00-000Z'), '最旧的应被清理')
+  await rm(dir, { recursive: true, force: true })
+})

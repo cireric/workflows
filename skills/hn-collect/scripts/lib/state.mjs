@@ -4,6 +4,20 @@ import { join } from 'node:path'
 const LOCK_STALE_MS = 10 * 60 * 1000
 const SCHEMA_VERSION = 2
 
+/** 长任务定期刷新 .lock 的心跳，避免被下一个进程误判为陈旧。 */
+export async function touchLock(dir, { nowMs }) {
+  const file = join(dir, '.lock')
+  let holder
+  try {
+    holder = JSON.parse(await readFile(file, 'utf8'))
+  } catch {
+    return false
+  }
+  if (!holder || !Number.isFinite(holder.startedAt)) return false
+  await writeFile(file, JSON.stringify({ ...holder, heartbeatAt: nowMs }), 'utf8')
+  return true
+}
+
 /** @param {string} filePath */
 export async function readState(filePath) {
   let text
@@ -48,7 +62,7 @@ export async function acquireLock(dir, { nowMs, pid = process.pid }) {
   await mkdir(dir, { recursive: true })
 
   try {
-    await writeFile(file, JSON.stringify({ pid, startedAt: nowMs, host: 'local' }), { encoding: 'utf8', flag: 'wx' })
+    await writeFile(file, JSON.stringify({ pid, startedAt: nowMs, heartbeatAt: nowMs, host: 'local' }), { encoding: 'utf8', flag: 'wx' })
     return { acquired: true, stale: false }
   } catch (err) {
     if (err.code !== 'EEXIST') throw err
@@ -61,13 +75,14 @@ export async function acquireLock(dir, { nowMs, pid = process.pid }) {
     holder = null
   }
 
-  const ageMs = holder && Number.isFinite(holder.startedAt) ? nowMs - holder.startedAt : Infinity
+  const lastBeat = holder && Number.isFinite(holder.heartbeatAt) ? holder.heartbeatAt : holder?.startedAt
+  const ageMs = Number.isFinite(lastBeat) ? nowMs - lastBeat : Infinity
   const dead = holder === null || !pidAlive(Number(holder.pid))
   const expired = ageMs > LOCK_STALE_MS
 
   if (!dead && !expired) return { acquired: false, stale: false }
 
-  await writeFile(file, JSON.stringify({ pid, startedAt: nowMs, host: 'local' }), 'utf8')
+  await writeFile(file, JSON.stringify({ pid, startedAt: nowMs, heartbeatAt: nowMs, host: 'local' }), 'utf8')
   return { acquired: true, stale: true }
 }
 

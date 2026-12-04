@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdtemp, writeFile, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { readState, writeState, acquireLock, releaseLock } from '../lib/state.mjs'
+import { readState, writeState, acquireLock, releaseLock, touchLock } from '../lib/state.mjs'
 
 async function tmp() { return await mkdtemp(join(tmpdir(), 'hn-state-')) }
 
@@ -78,6 +78,20 @@ test('锁文件里记录了 pid 与启动时间', async () => {
   const raw = JSON.parse(await readFile(join(dir, '.lock'), 'utf8'))
   assert.equal(raw.pid, 4242)
   assert.equal(raw.startedAt, 1_700_000_000_000)
+  await releaseLock(dir)
+  await rm(dir, { recursive: true, force: true })
+})
+
+test('心跳会推迟锁的 stale 判定', async () => {
+  const dir = await tmp()
+  const t0 = 1700000000000
+  assert.equal((await acquireLock(dir, { nowMs: t0, pid: process.pid })).acquired, true)
+  assert.equal(await touchLock(dir, { nowMs: t0 + 9 * 60 * 1000 }), true)
+  const blocked = await acquireLock(dir, { nowMs: t0 + 15 * 60 * 1000, pid: process.pid })
+  assert.equal(blocked.acquired, false, '距心跳 6 分钟，不应被抢')
+  const taken = await acquireLock(dir, { nowMs: t0 + 20 * 60 * 1000, pid: process.pid })
+  assert.equal(taken.acquired, true, '距心跳 11 分钟，应视为陈旧')
+  assert.equal(taken.stale, true)
   await releaseLock(dir)
   await rm(dir, { recursive: true, force: true })
 })

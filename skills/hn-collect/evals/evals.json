@@ -1,0 +1,41 @@
+{
+  "skill_name": "hn-collect",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "HN 今天有什么值得看的？顺手帮我收一份",
+      "expected_output": "用默认参数跑 collect.mjs，读 new.json 后按 12 个受控标签打标、写 review.json，再跑一次 --merge-only 合并使 pending 归零（不写 state）；回答里给出过阈值/入库/未入库三个数、档案路径和本轮最值得看的几条，不自己抓首页 API、不自己编评分。",
+      "files": []
+    },
+    {
+      "id": 2,
+      "prompt": "我一周没看 HN 了，帮我补一下，重点看看安全和 AI 方向的",
+      "expected_output": "按 48–56h 分段、用 --now 从缺口最早一段正序补到当前（并说明 72h 已接近 1000 条上限、必须分段），直到 stderr 不再报「未覆盖」；随后用 query.mjs --tag security / --tag ai 检索，答案写明检索窗口（默认 30 天），不直接读 archive.jsonl。",
+      "files": []
+    },
+    {
+      "id": 3,
+      "prompt": "我之前收的 HN 里有没有关于 Cloudflare 或者 Bun 的帖子？",
+      "expected_output": "用 query.mjs --q 做关键词检索（可分别查 Cloudflare 与 Bun），说明默认只覆盖最近 30 天、可用 --all 扩到全部历史；结果是表格或 --json，而不是 grep 整个 archive.jsonl。",
+      "files": []
+    },
+    {
+      "id": 4,
+      "prompt": "我这个 HN 档案太大了，帮我清一下",
+      "expected_output": "先跑 curate.mjs 的 dry-run，报告热/温/冷分层与候选名单（age>90d、observations<=1、note 为空三条同时成立），经用户确认后才 --apply，并说明是备份后移入 archive-cold.jsonl 而非删除、之后要重跑 render.mjs。",
+      "files": []
+    },
+    {
+      "id": 5,
+      "prompt": "hn-collect 里的 --top 和 --min-interval 分别是干什么的？",
+      "expected_output": "读 references/USAGE.md 后准确回答：--top 是每轮入库配额而非档案上限；--min-interval 不足时只更新不新增，补档设 0。不凭记忆编参数含义。",
+      "files": []
+    },
+    {
+      "id": 6,
+      "prompt": "HN 档案清理过，我之前收过的 Cloudflare 帖还能查到吗？",
+      "expected_output": "用 query.mjs --all --q cloudflare 检索，确认 --all 会带上 archive-cold.jsonl；需要看页面时说明 render --include-cold；报告命中的冷档条数与标题，不读整个档案。",
+      "files": []
+    }
+  ]
+}

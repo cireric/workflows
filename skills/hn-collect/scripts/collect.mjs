@@ -17,7 +17,7 @@ import { selectNew } from './lib/select.mjs'
 import { urlKey } from './lib/urlkey.mjs'
 import { readArchive, writeArchiveAtomic } from './lib/archive.mjs'
 import { mergeReview } from './lib/review.mjs'
-import { readState, writeState, acquireLock, releaseLock } from './lib/state.mjs'
+import { readState, writeState, acquireLock, releaseLock, touchLock } from './lib/state.mjs'
 import { runRender } from './render.mjs'
 
 const HOUR = 3600
@@ -30,7 +30,8 @@ const HELP_TEXT = `用法：node collect.mjs --out <档案目录> [选项]
 
   --out <dir>          档案目录（默认 docs/hackernews）
   --top <n>            每轮新入库名额上限（默认 20；0 = 只打标不新增）
-  --min-gravity <n>    噪音地板，原值尺度（默认 0.2 ≈ 8 小时 20 分）
+  --merge-only         只合并 review.json 并重渲染，不联网、不写 .state.json
+  --min-gravity <n>    噪音地板，原值尺度（默认 0.2 ≈ 8 小时 14 分）
   --window <48h|7d>    主窗口（默认 48h）
   --fresh-window <6h>  额外补抓的「最新」窗口（默认 6h；0 = 关闭）
   --fresh-pts <n>      新鲜窗口的 points 下限（默认 0）
@@ -57,7 +58,7 @@ export function parseArgs(argv) {
   const out = {
     out: 'docs/hackernews', now: null, top: 20, minGravity: 0.2,
     window: 48, lateReserve: 4, freshWindow: 6, freshPts: 0,
-    minInterval: 6, fixture: null, maxPages: null, skipGapCheck: false, render: true,
+    minInterval: 6, fixture: null, maxPages: null, skipGapCheck: false, render: true, mergeOnly: false,
   }
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]
@@ -68,6 +69,7 @@ export function parseArgs(argv) {
     }
     switch (a) {
       case '--out': out.out = next(); break
+      case '--merge-only': out.mergeOnly = true; break
       case '--now': out.now = next(); break
       case '--top': out.top = Number(next()); break
       case '--min-gravity': out.minGravity = Number(next()); break
@@ -89,6 +91,15 @@ export function parseArgs(argv) {
 
 // ── 取数 ────────────────────────────────────────────────────────────────────
 
+/**
+ * Algolia 的 numericFilters。必须同时有上下界：只给下界时，指定过去的 --now 会把
+ * “从那时到现在”的最新 1000 条全取回来，目标区间反而被挤掉，分段补档会静默失效。
+ */
+export function buildNumericFilters(nowSec, windowHours, minPoints) {
+  const since = nowSec - windowHours * HOUR
+  return 'created_at_i>' + since + ',created_at_i<' + nowSec + ',points>' + minPoints
+}
+
 async function fetchPage({ fixture, nowSec, windowHours, minPoints, page }) {
   if (fixture) {
     // 测试路径：fixture 目录里每页一个 page<N>.json；缺文件等价于该页请求失败
@@ -104,7 +115,7 @@ async function fetchPage({ fixture, nowSec, windowHours, minPoints, page }) {
 
   const params = new URLSearchParams({
     tags: 'story',
-    numericFilters: 'created_at_i>' + (nowSec - windowHours * HOUR) + ',points>' + minPoints,
+    numericFilters: buildNumericFilters(nowSec, windowHours, minPoints),
     hitsPerPage: '200',
     page: String(page),
   })
@@ -179,7 +190,7 @@ async function fetchAll({ fixture, nowSec, windowHours, minPoints, maxPages, std
 export async function runCollect(opts) {
   const {
     out, now, fixture, top, minGravity,
-    lateReserve, freshPts, maxPages, skipGapCheck, render = true,
+    lateReserve, freshPts, maxPages, skipGapCheck, render = true, mergeOnly = false,
     stdout = (s) => process.stdout.write(s + '\n'),
     stderr = (s) => process.stderr.write(s + '\n'),
   } = opts
@@ -211,10 +222,15 @@ export async function runCollect(opts) {
     return { exitCode: 1, summary, stats: {} }
   }
   if (lock.stale) stderr('[warn] 接管了陈旧的 .lock（上一个进程可能被强杀）')
+  // 长窗口补档可能超过 10 分钟的锁 stale 阈值；每 5 分钟刷新心跳。
+  const heartbeat = setInterval(() => {
+    touchLock(out, { nowMs: Date.now() }).catch(() => {})
+  }, 5 * 60 * 1000)
+  heartbeat.unref?.()
 
   try {
-    // 0. 漏档检查 + 同日重跑保护
-    const state = await readState(statePath)
+    // 0. 漏档检查 + 同日重跑保护（merge-only 不读 state，因为不碰收集时间）
+    const state = mergeOnly ? null : await readState(statePath)
     let tooSoon = false
     if (state?.last_success_at && minInterval > 0) {
       const lastMs = Date.parse(state.last_success_at)
@@ -254,6 +270,30 @@ export async function runCollect(opts) {
       if (err.code !== 'ENOENT') {
         stderr('[error] review.json 无法解析，本次不改动档案也不删除它：' + err.message)
         return { exitCode: 1, summary, stats: {} }
+      }
+    }
+
+    // 2b. --merge-only：只合并标签、刷新 new.json 并重渲染；不联网、不写 .state.json，
+    //     所以不会像 --top 0 那样把下一次正常收集推进「间隔不足」。
+    if (mergeOnly) {
+      if (reviewExists) await writeArchiveAtomic(archivePath, records)
+      const pending = [...records.values()].filter((r) => r.tag_status === 'pending')
+        .sort((a, b) => Number(b.score ?? 0) - Number(a.score ?? 0))
+      await writeFile(newPath, JSON.stringify(pending, null, 2), 'utf8')
+      summary.pending = pending.length
+      if (reviewExists) await unlink(reviewPath)
+      if (render) {
+        try {
+          await runRender({ out, now: new Date(nowMs).toISOString(), stdout, stderr })
+        } catch (err) {
+          stderr('[warn] index.html 生成失败（档案已正常写入）：' + (err?.message ?? String(err)))
+        }
+      }
+      stdout('[collect] --merge-only：合并 ' + reviewMerged + ' 条标签；档案 ' + records.size +
+        ' 条（pending ' + summary.pending + ' 条）')
+      return {
+        exitCode: 0, summary,
+        stats: { fetched: 0, corruptLines, reviewMerged, nbHits: 0, nbPages: 0 },
       }
     }
 
@@ -417,6 +457,7 @@ export async function runCollect(opts) {
     stderr('[error] ' + (err?.message ?? String(err)))
     return { exitCode: 1, summary, stats: {} }
   } finally {
+    clearInterval(heartbeat)
     await releaseLock(out)
   }
 }

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdtemp, writeFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { runQuery } from '../query.mjs'
+import { runQuery, parseArgs } from '../query.mjs'
 
 const NOW = '2026-10-22T07:00:00Z'
 
@@ -34,6 +34,17 @@ test('--tag 只返回该标签，pending 不混进来', async () => {
   const dir = await archiveDir()
   const r = await run(dir, { tag: 'security' })
   assert.deepEqual(r.items.map((i) => i.id), ['1', '4'])
+  await rm(dir, { recursive: true, force: true })
+})
+
+test('--q 在标题、URL、备注里做不区分大小写的子串匹配', async () => {
+  const dir = await archiveDir()
+  const byTitle = await run(dir, { q: 'security' })
+  assert.deepEqual(byTitle.items.map((i) => i.id), ['1', '4'])
+  const byUrl = await run(dir, { q: 'A.COM/AI' })
+  assert.deepEqual(byUrl.items.map((i) => i.id), ['2'])
+  const byNote = await run(dir, { q: 'n2' })
+  assert.deepEqual(byNote.items.map((i) => i.id), ['2'])
   await rm(dir, { recursive: true, force: true })
 })
 
@@ -105,6 +116,7 @@ test('--help 打印参数说明', async () => {
   assert.equal(r.exitCode, 0)
   const text = out.join('\n')
   assert.match(text, /--tag/)
+  assert.match(text, /--q/)
   assert.match(text, /--since/)
   assert.match(text, /--json/)
   assert.match(text, /--all/)
@@ -119,5 +131,57 @@ test('默认只看最近 30 天，--all 才检索全部历史', async () => {
   assert.deepEqual(def.items.map((i) => i.id), ['1'], '默认窗口应把 82 天前的条目挡掉')
   const all = await runQuery({ out: dir, now: NOW, all: true, stdout: () => {} })
   assert.deepEqual(all.items.map((i) => i.id), ['1', '9'])
+  await rm(dir, { recursive: true, force: true })
+})
+
+test('--all 检索热档+冷档；默认不搜冷档', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'hn-query-cold-'))
+  await writeFile(join(dir, 'archive.jsonl'), JSON.stringify(rows[0]) + '\n', 'utf8')
+  const cold = { ...rows[1], id: '99', title: 'Cold Cloudflare', last_seen: '2026-06-01T00:00:00.000Z' }
+  await writeFile(join(dir, 'archive-cold.jsonl'), JSON.stringify(cold) + '\n', 'utf8')
+  const hotOnly = await runQuery({ out: dir, now: NOW, stdout: () => {} })
+  assert.deepEqual(hotOnly.items.map((i) => i.id), ['1'], '默认窗口不搜冷档')
+  const all = await runQuery({ out: dir, now: NOW, all: true, stdout: () => {} })
+  assert.deepEqual(all.items.map((i) => i.id).sort(), ['1', '99'], '--all 应含冷档')
+  const inc = await runQuery({ out: dir, now: NOW, since: '365d', includeCold: true, stdout: () => {} })
+  assert.deepEqual(inc.items.map((i) => i.id).sort(), ['1', '99'], '--include-cold 在窗口内也含冷档')
+  await rm(dir, { recursive: true, force: true })
+})
+
+test('--min-score 过滤低分，--min-gravity 旧名仍可用', async () => {
+  const dir = await archiveDir()
+  const byScore = await run(dir, { minScore: 15 })
+  assert.deepEqual(byScore.items.map((i) => i.id), ['1', '2'])
+  const byLegacy = await run(dir, { minGravity: 15 })
+  assert.deepEqual(byLegacy.items.map((i) => i.id), ['1', '2'])
+  const parsed = parseArgs(['--min-gravity', '9'])
+  assert.equal(parsed.minScore, 9)
+  assert.equal(parsed.legacyMinGravity, true)
+  await rm(dir, { recursive: true, force: true })
+})
+
+test('多标签：默认任一命中，--tag-mode and 要求全中', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'hn-query-tags-'))
+  const extra = { ...rows[0], id: '5', title: 'Both tags', tags: ['security', 'ai'], score: 25, last_seen: '2026-10-22T03:00:00.000Z' }
+  await writeFile(join(dir, 'archive.jsonl'), [...rows, extra].map((r) => JSON.stringify(r)).join('\n') + '\n', 'utf8')
+  const or = await run(dir, { tags: ['security', 'ai'] })
+  assert.deepEqual(or.items.map((i) => i.id), ['1', '2', '5', '4'])
+  const and = await run(dir, { tags: ['security', 'ai'], tagMode: 'and' })
+  assert.deepEqual(and.items.map((i) => i.id), ['5'])
+  await rm(dir, { recursive: true, force: true })
+})
+
+test('--sort 与 --count', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'hn-query-sort-'))
+  const extra = { ...rows[0], id: '5', title: 'New low score', score: 5, points: 5, last_seen: '2026-10-22T06:30:00.000Z' }
+  await writeFile(join(dir, 'archive.jsonl'), [...rows, extra].map((r) => JSON.stringify(r)).join('\n') + '\n', 'utf8')
+  const seen = await run(dir)
+  assert.deepEqual(seen.items.map((i) => i.id), ['5', '1', '2', '3', '4'])
+  const byScore = await run(dir, { sort: 'score' })
+  assert.deepEqual(byScore.items.map((i) => i.id), ['1', '2', '3', '5', '4'])
+  const counted = await run(dir, { count: true, top: 2 })
+  assert.equal(counted.count, 5, '--count 不受 --top 影响')
+  assert.equal(parseArgs(['--tag', 'ai', '--tag', 'security']).tags.length, 2)
+  assert.throws(() => parseArgs(['--sort', 'nope']))
   await rm(dir, { recursive: true, force: true })
 })

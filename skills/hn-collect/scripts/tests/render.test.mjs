@@ -154,3 +154,41 @@ test('--window 解析：all / 90d / 缺省', () => {
   assert.equal(parseArgs(['--out', 'x']).windowDays, 30)
   assert.throws(() => parseArgs(['--window', 'soon']))
 })
+
+test('buildCards 只给冷档记录加「冷档」标记', () => {
+  const hotHtml = buildCards(rows)
+  assert.ok(!hotHtml.includes('冷档'))
+  const coldHtml = buildCards([{ ...rows[0], id: '9', title: 'Cold story', __cold: true }])
+  assert.ok(coldHtml.includes('Cold story'))
+  assert.ok(coldHtml.includes('冷档'))
+})
+
+test('--include-cold 渲染冷档，默认不渲染', async () => {
+  const dir = await archiveDir()
+  const cold = { ...rows[0], id: '9', title: 'Cold story' }
+  await writeFile(join(dir, 'archive-cold.jsonl'), JSON.stringify(cold) + '\n', 'utf8')
+  const r = await runRender({ out: dir, now: NOW, includeCold: true, stdout: () => {} })
+  assert.equal(r.coldCount, 1)
+  const html = await readFile(join(dir, 'index.html'), 'utf8')
+  assert.ok(html.includes('Cold story'))
+  assert.ok(html.includes('冷档'))
+  assert.ok(html.includes('value="0" selected'), 'include-cold 未指定 window 时默认全部历史')
+  const r3 = await runRender({ out: dir, now: NOW, includeCold: true, windowDays: 90, windowExplicit: true, stdout: () => {} })
+  assert.equal(r3.exitCode, 0)
+  const html3 = await readFile(join(dir, 'index.html'), 'utf8')
+  assert.ok(html3.includes('value="90" selected'), '显式 --window 应覆盖默认值')
+  const r2 = await runRender({ out: dir, now: NOW, stdout: () => {} })
+  assert.equal(r2.coldCount, 0)
+  const html2 = await readFile(join(dir, 'index.html'), 'utf8')
+  assert.ok(!html2.includes('Cold story'), '默认页面不应出现冷档')
+  await rm(dir, { recursive: true, force: true })
+})
+
+test('--max-cards 只渲染前 N 条并给出提示', async () => {
+  const dir = await archiveDir()
+  await runRender({ out: dir, now: NOW, maxCards: 1, stdout: () => {} })
+  const html = await readFile(join(dir, 'index.html'), 'utf8')
+  assert.equal((html.match(/<article class="card"/g) || []).length, 1)
+  assert.ok(html.includes('只显示分数最高的 1 条（共 2 条）'))
+  await rm(dir, { recursive: true, force: true })
+})

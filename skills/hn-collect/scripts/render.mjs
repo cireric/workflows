@@ -116,6 +116,7 @@ export function buildCards(items) {
       ' data-text="' + escapeHtml(searchText) + '">',
       '<div class="head">', titleHtml,
       isDuplicate(r) ? '<span class="badge" title="与档案中更早入库的条目同链接">重复</span>' : '',
+      r.__cold === true ? '<span class="badge" title="来自 archive-cold.jsonl 的冷档记录">冷档</span>' : '',
       '</div>',
       note === '' ? '' : '<p class="note">' + escapeHtml(note) + '</p>',
       '<div class="meta">',
@@ -177,6 +178,7 @@ const STYLE = [
   '.tag { font-size:11.5px; padding:2px 8px; border-radius:5px; background:var(--tag-bg); color:var(--muted); }',
   '.tag-none { opacity:.7; font-style:italic; }',
   '.empty { color:var(--muted); padding:40px 0; text-align:center; }',
+  '.limit { color:var(--muted); font-size:13px; margin:0 0 12px; }',
   'footer { margin-top:36px; color:var(--muted); font-size:12px; border-top:1px solid var(--line); padding-top:14px; }',
   'footer code { background:var(--tag-bg); padding:1px 5px; border-radius:4px; }',
   '@media print { body { background:#fff; } .controls, .chips { display:none; } .card { break-inside:avoid; } }',
@@ -242,10 +244,14 @@ const SCRIPT = [
  */
 export function renderHtml(input) {
   const items = Array.isArray(input.items) ? input.items : []
+  const total = items.length
+  const maxCards = Math.max(0, Number(input.maxCards ?? 0) || 0)
   const sorted = [...items].sort((a, b) => Number(b.score ?? 0) - Number(a.score ?? 0))
+    .slice(0, maxCards > 0 ? maxCards : undefined)
   const tagged = items.filter((r) => (Array.isArray(r.tags) ? r.tags.length > 0 : false)).length
   const pending = items.length - tagged
   const dupes = items.filter(isDuplicate).length
+  const coldCount = items.filter((r) => r.__cold === true).length
 
   const dates = items.map((r) => String(r.created_at ?? '')).filter((s) => Number.isFinite(Date.parse(s))).sort()
   const span = dates.length === 0
@@ -260,6 +266,10 @@ export function renderHtml(input) {
   const cardsHtml = sorted.length === 0
     ? '<p class="empty">档案还是空的。跑一次 <code>collect.mjs</code> 之后这里就会出现帖子。</p>'
     : buildCards(sorted)
+  const limitHtml = total > sorted.length
+    ? '<p class="limit">只显示分数最高的 ' + escapeHtml(sorted.length) + ' 条（共 ' + escapeHtml(total) +
+      ' 条）；其余用 <code>query.mjs</code> 检索。</p>'
+    : ''
 
   const stateLine = input.lastSuccessAt
     ? '上次成功收集 ' + escapeHtml(String(input.lastSuccessAt).replace('T', ' ').slice(0, 19)) + ' UTC'
@@ -290,7 +300,8 @@ export function renderHtml(input) {
     '  <span class="stat">已打标 <b>' + esc(tagged) + '</b></span>',
     '  <span class="stat">待打标 <b>' + esc(pending) + '</b></span>',
     '  <span class="stat">重复链接 <b>' + esc(dupes) + '</b></span>',
-    '  <span class="stat">当前显示 <b id="shown">' + esc(items.length) + '</b></span>',
+    coldCount > 0 ? '  <span class="stat">冷档 <b>' + esc(coldCount) + '</b></span>' : '',
+    '  <span class="stat">当前显示 <b id="shown">' + esc(sorted.length) + '</b></span>',
     '</div>',
     '<div class="controls">',
     '  <input id="q" type="search" placeholder="搜索标题、简介、标签、作者…" aria-label="搜索">',
@@ -309,6 +320,7 @@ export function renderHtml(input) {
     '<div class="chips">',
     chips,
     '</div>',
+    limitHtml,
     '<main id="list">',
     cardsHtml,
     '</main>',
@@ -345,7 +357,7 @@ async function writeAtomic(filePath, body) {
 /**
  * 读档案 → 渲染 → 落 index.html。只读档案，绝不改动 archive.jsonl。
  *
- * @param {{ out?: string, now?: string, help?: boolean, stdout?: Function, stderr?: Function }} opts
+ * @param {{ out?: string, now?: string, help?: boolean, includeCold?: boolean, maxCards?: number, stdout?: Function, stderr?: Function }} opts
  */
 export async function runRender(opts = {}) {
   const out = opts.out ?? 'docs/hackernews'
@@ -356,9 +368,11 @@ export async function runRender(opts = {}) {
   if (opts.help === true) {
     stdout('用法：node render.mjs --out <档案目录>\n\n' +
       '  --out <dir>   档案目录（默认 docs/hackernews）；读取 archive.jsonl，写出 index.html\n' +
-      '  --window <30d|90d|all>  页面默认时间窗（默认 30d）；卡片全在 HTML 里，JS 只做显示隐藏\n' +
+      '  --include-cold  一并渲染 archive-cold.jsonl（卡片带「冷档」标记）\n' +
+      '  --max-cards <n> 只渲染分数最高的 n 条（默认 0 = 全部；大档案建议 500–1000）\n' +
+      '  --window <30d|90d|all>  页面默认时间窗（默认 30d；--include-cold 时默认 all）\n' +
       '  --help        打印本说明')
-    return { exitCode: 0, path: null, total: 0, corruptLines: 0 }
+    return { exitCode: 0, path: null, total: 0, corruptLines: 0, coldCount: 0 }
   }
 
   if (!Number.isFinite(nowMs)) {
@@ -367,20 +381,38 @@ export async function runRender(opts = {}) {
   }
 
   const { records, corruptLines } = await readArchive(join(out, 'archive.jsonl'))
+  let coldCount = 0
+  let corrupt = corruptLines
+  if (opts.includeCold === true) {
+    const cold = await readArchive(join(out, 'archive-cold.jsonl'))
+    coldCount = cold.records.size
+    corrupt += cold.corruptLines
+    for (const [id, record] of cold.records) {
+      if (!records.has(id)) records.set(id, { ...record, __cold: true })
+    }
+  }
   const state = await readState(join(out, '.state.json'))
+  // 冷档条目的 first_seen 都很老，默认 30 天窗会把它们全隐藏；没显式给 --window 时放宽到全部历史。
+  const windowDays = opts.windowExplicit === true
+    ? opts.windowDays
+    : (opts.includeCold ? 0 : (opts.windowDays ?? 30))
   const html = renderHtml({
     items: [...records.values()],
     generatedAt: new Date(nowMs).toISOString().replace('T', ' ').slice(0, 19) + ' UTC',
     lastSuccessAt: state?.last_success_at ?? null,
-    windowDays: opts.windowDays ?? 30,
+    windowDays,
+    maxCards: opts.maxCards ?? 0,
   })
 
   const path = join(out, 'index.html')
   await writeAtomic(path, html)
 
-  const note = corruptLines > 0 ? '（跳过 ' + corruptLines + ' 行损坏记录）' : ''
-  stdout('[render] ' + records.size + ' 条 → ' + path + note)
-  return { exitCode: 0, path, total: records.size, corruptLines }
+  const note = corrupt > 0 ? '（跳过 ' + corrupt + ' 行损坏记录）' : ''
+  const coldNote = coldCount > 0 ? '（含冷档 ' + coldCount + ' 条）' : ''
+  const limitNote = Number(opts.maxCards ?? 0) > 0 && records.size > Number(opts.maxCards)
+    ? '（仅前 ' + Number(opts.maxCards) + ' 条）' : ''
+  stdout('[render] ' + records.size + ' 条' + coldNote + limitNote + ' → ' + path + note)
+  return { exitCode: 0, path, total: records.size, corruptLines: corrupt, coldCount }
 }
 
 // ── CLI 入口 ────────────────────────────────────────────────────────────────
@@ -395,7 +427,7 @@ export function parseWindow(value) {
 }
 
 export function parseArgs(argv) {
-  const out = { out: 'docs/hackernews', help: false, windowDays: 30 }
+  const out = { out: 'docs/hackernews', help: false, windowDays: 30, windowExplicit: false, includeCold: false, maxCards: 0 }
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]
     const next = () => {
@@ -405,7 +437,9 @@ export function parseArgs(argv) {
     }
     switch (a) {
       case '--out': out.out = next(); break
-      case '--window': out.windowDays = parseWindow(next()); break
+      case '--window': out.windowDays = parseWindow(next()); out.windowExplicit = true; break
+      case '--include-cold': out.includeCold = true; break
+      case '--max-cards': out.maxCards = Number(next()); break
       case '--help': out.help = true; break
       default: throw new Error('未知参数: ' + a)
     }

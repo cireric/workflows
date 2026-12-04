@@ -1,0 +1,90 @@
+#!/usr/bin/env node
+import path from 'node:path';
+import { listSnapshots, readSnapshot, writeSnapshot } from './lib/store.mjs';
+import { enrichRepos } from './lib/enrich.mjs';
+
+const HELP = `用法:
+  node repair.mjs --data <dir> [--date YYYY-MM-DD] [--since daily|weekly|monthly] [--dry-run]
+
+只补元数据空洞（enrich_error / 缺 created_at），不重抓榜单。`;
+
+function parseArgs(argv) {
+  const a = { data: path.resolve(process.cwd(), 'docs/github-trending'), dryRun: false };
+  for (let i = 0; i < argv.length; i++) {
+    const k = argv[i];
+    if (k === '--data') a.data = path.resolve(argv[++i]);
+    else if (k === '--date') a.date = argv[++i];
+    else if (k === '--since') a.since = argv[++i];
+    else if (k === '--dry-run') a.dryRun = true;
+    else if (k === '--help' || k === '-h') {
+      console.log(HELP);
+      process.exit(0);
+    } else throw new Error(`未知参数: ${k}`);
+  }
+  return a;
+}
+
+const hasHole = (r) => Boolean(r.enrich_error) || !r.created_at;
+
+function merge(row, meta) {
+  row.created_at ??= meta.created_at ?? null;
+  row.topics = row.topics?.length ? row.topics : meta.topics ?? [];
+  row.license ??= meta.license ?? null;
+  row.open_issues ??= meta.open_issues ?? null;
+  row.owner_type ??= meta.owner_type ?? null;
+  row.forks ??= meta.forks ?? null;
+  if (meta.stars_total != null) row.stars_total = meta.stars_total;
+  if (!row.language && meta.language_api) row.language = meta.language_api;
+  delete row.enrich_error;
+}
+
+async function main() {
+  const args = parseArgs(process.argv.slice(2));
+  const snaps = listSnapshots(args.data).filter(
+    (s) => (!args.since || s.since === args.since) && (!args.date || s.date === args.date),
+  );
+  if (!snaps.length) throw new Error('没有匹配的快照');
+
+  let scanned = 0;
+  let holes = 0;
+  let repaired = 0;
+
+  for (const snap of snaps) {
+    const rows = readSnapshot(args.data, snap.date, snap.since) ?? [];
+    scanned += rows.length;
+    const broken = rows.filter(hasHole);
+    if (!broken.length) continue;
+    holes += broken.length;
+
+    if (args.dryRun) {
+      console.log(`dry-run ${snap.date} ${snap.since}: ${broken.length} 条待补`);
+      continue;
+    }
+
+    const meta = await enrichRepos(broken.map((r) => r.repo));
+    let fixed = 0;
+    for (const row of broken) {
+      const m = meta.get(row.repo);
+      if (!m || m.error) continue;
+      merge(row, m);
+      fixed++;
+    }
+    if (fixed) {
+      writeSnapshot(args.data, snap.date, snap.since, rows);
+      console.log(`repaired ${snap.date} ${snap.since}: ${fixed}/${broken.length}`);
+    } else {
+      console.log(`skipped  ${snap.date} ${snap.since}: 补全失败（token 或网络）`);
+    }
+    repaired += fixed;
+  }
+
+  console.log(`scanned ${scanned} rows, holes ${holes}, repaired ${repaired}`);
+  if (!args.dryRun && holes && !repaired) process.exit(2);
+}
+
+try {
+  await main();
+} catch (e) {
+  console.error(`error: ${e.message}`);
+  process.exit(1);
+}
