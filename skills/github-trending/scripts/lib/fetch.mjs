@@ -3,7 +3,7 @@ const UA =
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-function trendingUrl({ since = 'daily', language = '' } = {}) {
+export function trendingUrl({ since = 'daily', language = '' } = {}) {
   const url = new URL('https://github.com/trending');
   if (since && since !== 'all') url.searchParams.set('since', since);
   if (language) url.searchParams.set('language', language);

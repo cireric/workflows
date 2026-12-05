@@ -46,7 +46,9 @@ bash scripts/collect.sh --out docs/github-trending --since all
 | `--min-interval <dur>` | 距上次快照不足该时长就跳过，默认 `6h`（同日重跑会覆盖，等于换了一份事实） |
 | `--force` | 忽略 min-interval；覆盖会记一行 `data/.overwrites.jsonl` |
 
-退出码：`0` 正常，`2` 部分补全失败，`3` 抓取失败。失败会留 `data/.failed-<date>-<since>.json`，下次带着这个日期补采即可。
+退出码：`0` 正常，`2` 部分补全失败，`3` 抓取失败，`4` 页面无条目需人工核对。抓取失败留 `data/.failed-<date>-<since>.json`，下次带着这个日期补采即可。
+
+`4` 是「抓取成功但页面上一个 `<article class="Box-row">` 都没有」——脚本分不清是**该榜此刻确实为空**还是**页面改版/被抓取降级**，两者处理方式相反，所以停下来请人核对。此时写 `data/.review-<date>-<since>.json`，里面带 `page_url`、响应字节数和三条核对步骤；不写快照、不重试。把 `page_url` 原样交给用户打开确认：页面有条目 → 技能解析器跟不上结构（存 HTML 更新 `scripts/fixtures/`，再改 `lib/parse.mjs`）；确实为空 → 属页面事实，删掉该标记后按需处理。采集成功会清掉同日同档的 `.review-*`。
 
 ## 报告
 
@@ -130,6 +132,8 @@ node scripts/query.mjs --data docs/github-trending --category ai-agent --from 20
 **补全全是 `graphql: fetch failed`**：api.github.com 抖动，重跑即可；若 `http 401`，说明 token 失效，跑 `gh auth login`。
 
 **历史档案里有 `enrich_error` 或缺 `created_at`**：`bash scripts/repair.sh --data docs/github-trending` 回补。它只对缺失行重跑 GraphQL 并合并写回，不重抓榜单；先加 `--dry-run` 看有多少洞。
+
+**页面 0 条目、退出码 `4`**：先别改代码。打开 `.review-<date>-<since>.json` 里的 `page_url` 亲眼看一眼：页面上有仓库卡片 → 是解析器跟不上结构，按上一条修；页面上确实空 → 是页面事实，删掉该标记即可。分不清就原样把链接交给用户确认。
 
 **某个仓库解析不到星数**：页面结构可能变了。跑 `node scripts/tests/all.mjs`，parse 那条会红。更新 `scripts/fixtures/` 里的页面快照，再改 `lib/parse.mjs`。
 

@@ -3,12 +3,20 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
-import { fetchTrendingHtml } from './lib/fetch.mjs';
-import { parseTrending } from './lib/parse.mjs';
+import { fetchTrendingHtml, trendingUrl } from './lib/fetch.mjs';
+import { parseTrending, EmptyTrendingPage } from './lib/parse.mjs';
 import { enrichRepos } from './lib/enrich.mjs';
 import { classify, detectNoise, TAXONOMY_VERSION } from './lib/taxonomy.mjs';
 import { localDate } from './lib/stats.mjs';
-import { SINCE_VALUES, writeSnapshot, markFailed, clearFailed, snapshotPath } from './lib/store.mjs';
+import {
+  SINCE_VALUES,
+  writeSnapshot,
+  markFailed,
+  clearFailed,
+  snapshotPath,
+  markNeedsReview,
+  clearNeedsReview,
+} from './lib/store.mjs';
 
 const SKILL_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -35,11 +43,18 @@ if (PROXY && process.env.NODE_USE_ENV_PROXY !== '1') {
   process.exit(r.status ?? 1);
 }
 
+/** 空页面的三条核对步骤：给人看的文案，留在展示层，store 只存事实字段。 */
+const REVIEW_CHECKLIST = [
+  '1. 打开 page_url，确认页面此刻是否真的没有榜单条目（滚动到列表位置看有没有仓库卡片）。',
+  '2. 页面上有条目 → 技能解析器跟不上页面结构，属技能缺陷：保存页面 HTML 更新 scripts/fixtures/，再改 lib/parse.mjs。',
+  '3. 页面上确实为空 → 这是页面事实，不是故障：人工确认后删除本文件，按实际情况决定是否补采。',
+];
+
 const HELP = `用法:
   node collect.mjs --out <dir> [--date YYYY-MM-DD] [--since all|daily|weekly|monthly]
                    [--language <lang>] [--no-enrich] [--min-interval 6h] [--force] [--json]
 
-退出码: 0 正常 / 2 部分补全失败 / 3 抓取失败`;
+退出码: 0 正常 / 2 部分补全失败 / 3 抓取失败 / 4 页面无条目，需人工核对（写 .review-<date>-<since>.json）`;
 
 function parseArgs(argv) {
   const a = { out: path.resolve(process.cwd(), 'docs/github-trending'), since: 'all', enrich: true, force: false, json: false, minIntervalMs: 6 * 3600 * 1000, language: '' };
@@ -84,7 +99,22 @@ async function collectOne({ since, date, out, language, enrich, force, minInterv
 
   const { html, ms, attempts } = await fetchTrendingHtml({ since, language });
   // 条数由页面决定，parseTrending 内部只校验「解析行数 = 页面上榜条目数」，不与历史比。
-  const parsed = parseTrending(html, { since });
+  let parsed;
+  try {
+    parsed = parseTrending(html, { since });
+  } catch (e) {
+    if (!(e instanceof EmptyTrendingPage)) throw e;
+    // 页面 200 但一个条目都没有：脚本无法自证是「此刻确实空」还是「页面改版」。
+    // 不写快照、不重试，留下核对凭据交给 agent 请人验页面。
+    throw Object.assign(e, {
+      needsReview: {
+        url: trendingUrl({ since, language }),
+        htmlBytes: html.length,
+        fetchedAt: new Date().toISOString(),
+        blocks: e.blocks ?? 0,
+      },
+    });
+  }
 
   const enriched = enrich ? await enrichRepos(parsed.map((r) => r.repo)) : new Map();
   let enrichFailures = 0;
@@ -130,6 +160,7 @@ async function collectOne({ since, date, out, language, enrich, force, minInterv
   }
   writeSnapshot(out, date, since, rows);
   clearFailed(out, date, since);
+  clearNeedsReview(out, date, since);
   return { since, rows: rows.length, enrichFailures, ms, attempts, file };
 }
 
@@ -140,6 +171,7 @@ async function main() {
 
   const results = [];
   let failed = 0;
+  let needsReview = 0;
   for (const since of list) {
     try {
       const r = await collectOne({ since, date, out: args.out, language: args.language, enrich: args.enrich, force: args.force, minIntervalMs: args.minIntervalMs });
@@ -147,6 +179,25 @@ async function main() {
       if (r.skipped) console.log(`skip  ${date} ${since}: ${r.reason}`);
       else console.log(`ok    ${date} ${since}: ${r.rows} repos, enrich-fail ${r.enrichFailures}, ${r.ms}ms (${r.attempts} attempt)`);
     } catch (e) {
+      if (e.needsReview) {
+        // 空页面：不是网络故障，重试没有意义。留凭据 + 打印核对清单，由 agent 请人验证真实页面。
+        needsReview++;
+        const { url, htmlBytes, fetchedAt, blocks } = e.needsReview;
+        const marker = markNeedsReview(args.out, date, since, {
+          reason: `页面 ${url} 抓取成功（${htmlBytes} 字节）但没有任何榜单条目`,
+          page_url: url,
+          language: args.language || null,
+          fetched_at: fetchedAt,
+          html_bytes: htmlBytes,
+          blocks,
+          check: REVIEW_CHECKLIST,
+        });
+        console.error(`review ${date} ${since}: ${e.message}`);
+        console.error(`       页面 ${url} 返回 200、${htmlBytes} 字节，但 0 个榜单条目。`);
+        console.error('       需要人核对真实页面：该榜此刻是否确实为空，还是技能解析器跟不上了。');
+        console.error(`       核对清单与凭据 → ${marker}`);
+        continue;
+      }
       failed++;
       const marker = markFailed(args.out, date, since, e.message);
       const hint = PROXY ? '' : '｜直连被掐断时配代理：GITHUB_TRENDING_PROXY=<url> 或 config.local.json';
@@ -154,15 +205,23 @@ async function main() {
     }
   }
 
-  if (args.json) console.log(JSON.stringify({ date, results, failed }, null, 2));
+  if (args.json) console.log(JSON.stringify({ date, results, failed, needsReview }, null, 2));
 
   const enrichFailures = results.reduce((s, r) => s + (r.enrichFailures || 0), 0);
-  if (failed) process.exit(3);
-  if (enrichFailures) process.exit(2);
-  process.exit(0);
+  if (needsReview) return 4;
+  if (failed) return 3;
+  if (enrichFailures) return 2;
+  return 0;
 }
 
-main().catch((e) => {
-  console.error(`fatal: ${e.message}`);
-  process.exit(3);
-});
+// 用 exitCode 而不是 process.exit()：fetch 的 abort 定时器可能还挂在事件循环里，
+// 硬切进程在 Windows 上会让 libuv 崩溃（退出码变成 0xC0000409），
+// 调用方就无法把「需人工核对」和「进程崩了」区分开。
+main()
+  .then((code) => {
+    process.exitCode = code;
+  })
+  .catch((e) => {
+    console.error(`fatal: ${e.message}`);
+    process.exitCode = 3;
+  });

@@ -54,32 +54,57 @@ export function readRange(root, { from, to, since } = {}) {
   return rows;
 }
 
-export function failedMarker(root, date, since) {
-  return path.join(dataDir(root), `.failed-${date}-${since}.json`);
+/**
+ * 待处理标记：两种语义不同的失败，写法完全一样，所以只有一套机制。
+ *   failed —— 抓取/补全失败，重试有意义，下次带着日期补采。
+ *   review —— 页面抓取成功但一个条目都没有，脚本分不清「此刻确实空」还是「页面改版」，
+ *             重试没有意义，必须请人核对真实页面。
+ * 分开记是为了不让重试逻辑把 review 当成网络抖动。
+ */
+const MARKER_KINDS = ['failed', 'review'];
+
+function assertMarkerKind(kind) {
+  if (!MARKER_KINDS.includes(kind)) throw new Error(`未知标记类型: ${kind}`);
 }
 
-export function markFailed(root, date, since, reason) {
+export function markerPath(root, kind, date, since) {
+  assertMarkerKind(kind);
+  return path.join(dataDir(root), `.${kind}-${date}-${since}.json`);
+}
+
+export function writeMarker(root, kind, date, since, payload = {}) {
   const dir = dataDir(root);
   fs.mkdirSync(dir, { recursive: true });
-  const file = failedMarker(root, date, since);
-  fs.writeFileSync(file, JSON.stringify({ date, since, reason, at: new Date().toISOString() }, null, 2));
+  const file = markerPath(root, kind, date, since);
+  fs.writeFileSync(file, JSON.stringify({ date, since, ...payload, at: new Date().toISOString() }, null, 2));
   return file;
 }
 
-export function clearFailed(root, date, since) {
-  const file = failedMarker(root, date, since);
+export function clearMarker(root, kind, date, since) {
+  const file = markerPath(root, kind, date, since);
   if (fs.existsSync(file)) fs.unlinkSync(file);
 }
 
-export function pendingFailures(root) {
+/** 返回 [{ date, since }]，按日期升序。 */
+export function pendingMarkers(root, kind) {
+  assertMarkerKind(kind);
   const dir = dataDir(root);
   if (!fs.existsSync(dir)) return [];
+  const re = new RegExp(`^\\.${kind}-(\\d{4}-\\d{2}-\\d{2})-(daily|weekly|monthly)\\.json$`);
   return fs
     .readdirSync(dir)
-    .filter((n) => n.startsWith('.failed-') && n.endsWith('.json'))
     .map((n) => {
-      const m = n.match(/^\.failed-(\d{4}-\d{2}-\d{2})-(daily|weekly|monthly)\.json$/);
+      const m = n.match(re);
       return m ? { date: m[1], since: m[2] } : null;
     })
-    .filter(Boolean);
+    .filter(Boolean)
+    .sort((a, b) => a.date.localeCompare(b.date) || a.since.localeCompare(b.since));
 }
+
+export const markFailed = (root, date, since, reason) => writeMarker(root, 'failed', date, since, { reason });
+export const clearFailed = (root, date, since) => clearMarker(root, 'failed', date, since);
+export const pendingFailures = (root) => pendingMarkers(root, 'failed');
+
+export const markNeedsReview = (root, date, since, payload) => writeMarker(root, 'review', date, since, payload);
+export const clearNeedsReview = (root, date, since) => clearMarker(root, 'review', date, since);
+export const pendingReviews = (root) => pendingMarkers(root, 'review');

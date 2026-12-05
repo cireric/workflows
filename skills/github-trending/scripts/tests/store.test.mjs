@@ -3,7 +3,19 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { writeSnapshot, readSnapshot, listSnapshots, markFailed, pendingFailures, clearFailed } from '../lib/store.mjs';
+import {
+  writeSnapshot,
+  readSnapshot,
+  listSnapshots,
+  markFailed,
+  pendingFailures,
+  clearFailed,
+  markNeedsReview,
+  pendingReviews,
+  clearNeedsReview,
+  markerPath,
+  pendingMarkers,
+} from '../lib/store.mjs';
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'gt-store-'));
 
@@ -36,4 +48,32 @@ test('失败标记写入与清除', () => {
   assert.deepEqual(pendingFailures(root), [{ date: '2026-12-02', since: 'monthly' }]);
   clearFailed(root, '2026-12-02', 'monthly');
   assert.deepEqual(pendingFailures(root), []);
+});
+
+test('待核对标记与失败标记分开记，并带页面地址供人复核', () => {
+  const root = tmp();
+  markFailed(root, '2026-12-02', 'weekly', 'timeout');
+  const file = markNeedsReview(root, '2026-12-02', 'daily', {
+    page_url: 'https://github.com/trending?since=daily',
+    html_bytes: 433200,
+    blocks: 0,
+  });
+  // 两种标记互不覆盖：待核对不是网络失败，重试逻辑不该把它当抖动
+  assert.deepEqual(pendingFailures(root), [{ date: '2026-12-02', since: 'weekly' }]);
+  assert.deepEqual(pendingReviews(root), [{ date: '2026-12-02', since: 'daily' }]);
+
+  const body = JSON.parse(fs.readFileSync(file, 'utf8'));
+  assert.equal(body.page_url, 'https://github.com/trending?since=daily');
+  assert.equal(body.html_bytes, 433200);
+  assert.equal(body.blocks, 0);
+
+  clearNeedsReview(root, '2026-12-02', 'daily');
+  assert.deepEqual(pendingReviews(root), []);
+  assert.deepEqual(pendingFailures(root), [{ date: '2026-12-02', since: 'weekly' }]);
+});
+
+test('未知标记类型直接报错，不会写出无法回收的文件', () => {
+  const root = tmp();
+  assert.throws(() => markerPath(root, 'typo', '2026-12-02', 'daily'), /未知标记类型/);
+  assert.throws(() => pendingMarkers(root, 'typo'), /未知标记类型/);
 });
