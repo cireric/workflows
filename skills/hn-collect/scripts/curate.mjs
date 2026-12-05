@@ -10,7 +10,7 @@
 
 import { readFile, writeFile, rename, copyFile, readdir, unlink } from 'node:fs/promises'
 import { join, dirname } from 'node:path'
-import { pathToFileURL } from 'node:url'
+import { isInvokedDirectly } from './lib/invoked.mjs'
 import { runRender } from './render.mjs'
 
 const DAY = 86400000
@@ -214,5 +214,4 @@ async function main() {
   process.exit(result.exitCode)
 }
 
-const invokedDirectly = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href
-if (invokedDirectly) await main()
+if (isInvokedDirectly(import.meta.url)) await main()

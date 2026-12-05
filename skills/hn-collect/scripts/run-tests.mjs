@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // 沙箱里 node --test 会 spawn 子进程（EPERM），所以直接在单进程里 import 所有测试文件。
-// 用法：node .probes/hn-collect/run-tests.mjs
+// 用法：node "<skill base directory>/scripts/run-tests.mjs"
 import { readdir } from 'node:fs/promises'
 import { join, dirname } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'

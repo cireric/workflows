@@ -6,7 +6,7 @@
 // 这只是评分器；判断由模型/人给出，DSH 里可用子代理做分类。
 
 import { readFile } from 'node:fs/promises'
-import { pathToFileURL } from 'node:url'
+import { isInvokedDirectly } from './lib/invoked.mjs'
 
 export function scoreJudgments(queries, judgments) {
   const byId = new Map()
@@ -89,5 +89,4 @@ async function main() {
   process.exit(result.exitCode)
 }
 
-const invokedDirectly = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href
-if (invokedDirectly) await main()
+if (isInvokedDirectly(import.meta.url)) await main()

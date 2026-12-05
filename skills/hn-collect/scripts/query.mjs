@@ -8,8 +8,8 @@
 // --all 检索全部历史（含冷档）；--include-cold 在指定窗口内也带上冷档。
 
 import { join } from 'node:path'
-import { pathToFileURL } from 'node:url'
 import { readArchive } from './lib/archive.mjs'
+import { isInvokedDirectly } from './lib/invoked.mjs'
 
 const HOUR = 3600
 
@@ -212,5 +212,4 @@ async function main() {
   process.exit(result.exitCode)
 }
 
-const invokedDirectly = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href
-if (invokedDirectly) await main()
+if (isInvokedDirectly(import.meta.url)) await main()
