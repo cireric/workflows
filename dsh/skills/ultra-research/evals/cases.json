@@ -1,0 +1,22 @@
+[
+  {
+    "id": "person-archive",
+    "title": "人物档案（person）",
+    "profile": "person",
+    "files": ["README.md", "profile.md", "timeline.md", "ideas.md", "quotes.md", "channels.md", "sources.md"],
+    "expected": ["report.md", "claim-graph.md", "gaps.md", "archive/README.md", "archive/profile.md", "archive/timeline.md", "archive/ideas.md", "archive/quotes.md", "archive/channels.md", "archive/sources.md"]
+  },
+  {
+    "id": "technical-report",
+    "title": "技术选型报告（report）",
+    "profile": "report",
+    "expected": ["report.md", "claim-graph.md", "gaps.md"]
+  },
+  {
+    "id": "table-list",
+    "title": "清单/对比表（table）",
+    "profile": "table",
+    "columns": ["项目", "架构", "许可", "适用场景"],
+    "expected": ["report.md", "claim-graph.md", "gaps.md"]
+  }
+]
