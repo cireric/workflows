@@ -15,7 +15,9 @@ codegraph callees <symbol>  -p <path>
 
 - `explore` 输出就是逐行原文,**视为已 read**,不要再 open 同一文件。
 - `--max-files` 默认较大;问题窄时给 2–3,避免一次塞几万 token。
-- 没索引:`codegraph init -y -p <path>`;索引过期:`codegraph sync -p <path>`。
+- 没索引:`codegraph init -y <path>`;索引过期:`codegraph sync <path>`。
+  注意:`init` / `sync` / `status` 只收**位置参数**路径,写成 `-p <path>` 会报 `unknown option '-p'`;
+  只有 `explore` / `node` / `impact` / `callers` / `callees` / `query` / `files` 才有 `-p, --path`。
 - 二进制不在 PATH:提示安装,不要静默退回 MCP。
 
 ## pi-lens

@@ -1,0 +1,22 @@
+{
+  "ssrf": {
+    "allowRanges": ["198.18.0.0/15"]
+  },
+  "fetchContent": {
+    "domainPolicy": {
+      "allow": [],
+      "deny": [
+        "localhost",
+        "local",
+        "lan",
+        "corp",
+        "internal",
+        "intranet",
+        "home.arpa",
+        "instance-data",
+        "metadata.google.internal",
+        "169.254.169.254"
+      ]
+    }
+  }
+}
