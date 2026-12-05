@@ -57,7 +57,7 @@ node "<skill base directory>/scripts/analyze.mjs" --data <data-dir> --format mon
 
 - 采集完成：三档文件齐全、行数与页面一致、对应 `.failed-*` 与 `.review-*` 已清除。
 - 报告完成：结论带样本量与基线、表格对得上 `--json`、头部有数据覆盖率、末尾有重算命令。
-- 改动完成：`node scripts/tests/all.mjs` 全绿（当前 50 条）。
+- 改动完成：`node scripts/tests/all.mjs` 全绿（当前 59 条）。
 
 ## 定时任务
 
@@ -70,4 +70,4 @@ node "<skill base directory>/scripts/analyze.mjs" --data <data-dir> --format mon
 ## 参考
 
 - `references/USAGE.md` — 全部参数、字段表、常见问题
-- `scripts/tests/all.mjs` — 50 条测试（含日报 golden 快照、项目地图去重、自然周/月窗口与 --json 不落盘）；改 parser、词表或模板必须跑
+- `scripts/tests/all.mjs` — 59 条测试（含日报 golden 快照、采集编排与退出码、项目地图去重、自然周/月窗口与 --json 不落盘）；改 parser、词表或模板必须跑

@@ -8,6 +8,7 @@ import { parseTrending, EmptyTrendingPage } from './lib/parse.mjs';
 import { enrichRepos } from './lib/enrich.mjs';
 import { classify, detectNoise, TAXONOMY_VERSION } from './lib/taxonomy.mjs';
 import { localDate } from './lib/stats.mjs';
+import { isInvokedDirectly } from './lib/invoked.mjs';
 import {
   SINCE_VALUES,
   writeSnapshot,
@@ -90,7 +91,22 @@ function parseInterval(s) {
 
 // fetched_at 存 UTC（带 Z），跨时区无歧义；date 用本机/配置时区
 
-async function collectOne({ since, date, out, language, enrich, force, minIntervalMs }) {
+/**
+ * 采一档。fetchHtml / parse / enrich 可注入，测试据此在不联网的前提下走完整编排，
+ * 包括「写快照后清标记」这类只有编排层才看得见的契约。
+ */
+export async function collectOne({
+  since,
+  date,
+  out,
+  language = '',
+  enrich = true,
+  force = false,
+  minIntervalMs = 6 * 3600 * 1000,
+  fetchHtml = fetchTrendingHtml,
+  parse = parseTrending,
+  enrichReposFn = enrichRepos,
+}) {
   const file = snapshotPath(out, date, since, language);
   if (fs.existsSync(file) && !force && minIntervalMs > 0) {
     const age = Date.now() - fs.statSync(file).mtimeMs;
@@ -99,11 +115,11 @@ async function collectOne({ since, date, out, language, enrich, force, minInterv
     }
   }
 
-  const { html, ms, attempts } = await fetchTrendingHtml({ since, language });
+  const { html, ms, attempts } = await fetchHtml({ since, language });
   // 条数由页面决定，parseTrending 内部只校验「解析行数 = 页面上榜条目数」，不与历史比。
   let parsed;
   try {
-    parsed = parseTrending(html, { since });
+    parsed = parse(html, { since });
   } catch (e) {
     if (!(e instanceof EmptyTrendingPage)) throw e;
     // 页面 200 但一个条目都没有：脚本无法自证是「此刻确实空」还是「页面改版」。
@@ -118,7 +134,7 @@ async function collectOne({ since, date, out, language, enrich, force, minInterv
     });
   }
 
-  const enriched = enrich ? await enrichRepos(parsed.map((r) => r.repo)) : new Map();
+  const enriched = enrich ? await enrichReposFn(parsed.map((r) => r.repo)) : new Map();
   let enrichFailures = 0;
 
   const rows = parsed.map((r) => {
@@ -166,8 +182,8 @@ async function collectOne({ since, date, out, language, enrich, force, minInterv
   return { since, rows: rows.length, enrichFailures, ms, attempts, file };
 }
 
-async function main() {
-  const args = parseArgs(process.argv.slice(2));
+export async function main(argv = process.argv.slice(2), { collect = collectOne, log = console } = {}) {
+  const args = parseArgs(argv);
   const date = args.date || localDate();
   const list = args.since === 'all' ? SINCE_VALUES : [args.since];
 
@@ -176,10 +192,10 @@ async function main() {
   let needsReview = 0;
   for (const since of list) {
     try {
-      const r = await collectOne({ since, date, out: args.out, language: args.language, enrich: args.enrich, force: args.force, minIntervalMs: args.minIntervalMs });
+      const r = await collect({ since, date, out: args.out, language: args.language, enrich: args.enrich, force: args.force, minIntervalMs: args.minIntervalMs });
       results.push(r);
-      if (r.skipped) console.log(`skip  ${date} ${since}: ${r.reason}`);
-      else console.log(`ok    ${date} ${since}: ${r.rows} repos, enrich-fail ${r.enrichFailures}, ${r.ms}ms (${r.attempts} attempt)`);
+      if (r.skipped) log.log(`skip  ${date} ${since}: ${r.reason}`);
+      else log.log(`ok    ${date} ${since}: ${r.rows} repos, enrich-fail ${r.enrichFailures}, ${r.ms}ms (${r.attempts} attempt)`);
     } catch (e) {
       if (e.needsReview) {
         // 空页面：不是网络故障，重试没有意义。留凭据 + 打印核对清单，由 agent 请人验证真实页面。
@@ -194,20 +210,20 @@ async function main() {
           blocks,
           check: REVIEW_CHECKLIST,
         });
-        console.error(`review ${date} ${since}: ${e.message}`);
-        console.error(`       页面 ${url} 返回 200、${htmlBytes} 字节，但 0 个榜单条目。`);
-        console.error('       需要人核对真实页面：该榜此刻是否确实为空，还是技能解析器跟不上了。');
-        console.error(`       核对清单与凭据 → ${marker}`);
+        log.error(`review ${date} ${since}: ${e.message}`);
+        log.error(`       页面 ${url} 返回 200、${htmlBytes} 字节，但 0 个榜单条目。`);
+        log.error('       需要人核对真实页面：该榜此刻是否确实为空，还是技能解析器跟不上了。');
+        log.error(`       核对清单与凭据 → ${marker}`);
         continue;
       }
       failed++;
       const marker = markFailed(args.out, date, since, e.message);
       const hint = PROXY ? '' : '｜直连被掐断时配代理：GITHUB_TRENDING_PROXY=<url> 或 config.local.json';
-      console.error(`fail  ${date} ${since}: ${e.message} ${hint} → ${marker}`);
+      log.error(`fail  ${date} ${since}: ${e.message} ${hint} → ${marker}`);
     }
   }
 
-  if (args.json) console.log(JSON.stringify({ date, results, failed, needsReview }, null, 2));
+  if (args.json) log.log(JSON.stringify({ date, results, failed, needsReview }, null, 2));
 
   const enrichFailures = results.reduce((s, r) => s + (r.enrichFailures || 0), 0);
   if (needsReview) return 4;
@@ -219,11 +235,13 @@ async function main() {
 // 用 exitCode 而不是 process.exit()：fetch 的 abort 定时器可能还挂在事件循环里，
 // 硬切进程在 Windows 上会让 libuv 崩溃（退出码变成 0xC0000409），
 // 调用方就无法把「需人工核对」和「进程崩了」区分开。
-main()
-  .then((code) => {
-    process.exitCode = code;
-  })
-  .catch((e) => {
-    console.error(`fatal: ${e.message}`);
-    process.exitCode = 3;
-  });
+if (isInvokedDirectly(import.meta.url)) {
+  main()
+    .then((code) => {
+      process.exitCode = code;
+    })
+    .catch((e) => {
+      log.error(`fatal: ${e.message}`);
+      process.exitCode = 3;
+    });
+}
