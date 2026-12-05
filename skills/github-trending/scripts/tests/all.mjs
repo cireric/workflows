@@ -6,4 +6,5 @@ import './store.test.mjs';
 import './metrics.test.mjs';
 import './signals.test.mjs';
 import './render.test.mjs';
+import './invoked.test.mjs';
 import './guard.test.mjs';

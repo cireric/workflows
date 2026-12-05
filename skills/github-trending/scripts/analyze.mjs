@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { readRange, listSnapshots, reportsDir } from './lib/store.mjs';
+import { isInvokedDirectly } from './lib/invoked.mjs';
 import { addDays, pp, bar } from './lib/stats.mjs';
 import { computeStats, isoWeek, daysBetween } from './lib/metrics.mjs';
 import { dailySignals, weeklySignals } from './lib/signals.mjs';
@@ -510,7 +510,7 @@ function main() {
 }
 
 try {
-  if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) main();
+  if (isInvokedDirectly(import.meta.url)) main();
 } catch (e) {
   console.error(`error: ${e.message}`);
   process.exit(1);
