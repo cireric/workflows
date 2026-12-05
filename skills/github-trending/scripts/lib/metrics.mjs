@@ -17,10 +17,18 @@ export function isoWeek(dateStr) {
   return `${t.getUTCFullYear()}-W${String(week).padStart(2, '0')}`;
 }
 
-/** 从窗口内的行算出一组指标。份额按 daily 档；跨档重合按同日出现在 ≥2 档计。 */
+/**
+ * 从窗口内的行算出一组指标。份额按 daily 档；跨档重合按同日出现在 ≥2 档计。
+ *
+ * 没有 daily 时直接抛错，不拿 weekly/monthly 顶替：那会把「数据缺失」伪装成
+ * 「今天就是这样」，读者从报告上看不出数字来自别的档位。缺数据要显式失败。
+ */
 export function computeStats(rows, { end } = {}) {
   const daily = rows.filter((r) => r.since === 'daily');
-  const band = daily.length ? daily : rows;
+  if (!daily.length) {
+    throw new Error('computeStats: 没有 daily 行，无法计算指标（不能用 weekly/monthly 顶替）');
+  }
+  const band = daily;
   const theme = shareBy(band, (r) => r.category);
   const language = shareBy(band, (r) => r.language || '未知');
 

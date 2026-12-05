@@ -431,11 +431,18 @@ export function run(args) {
 
   // 日报的「今日看点」必须是当天的数，不能被 7 天窗口的聚合污染
   const scoped = args.format === 'daily' ? rows.filter((r) => r.date === actualEnd) : rows;
-  const cur = computeStats(scoped, { end: period.end });
-  const prev = prevRows.length ? computeStats(prevRows, { end: period.prevEnd }) : null;
+
+  // 缺 daily 就停下，不拿 weekly/monthly 顶替——那会把数据缺失伪装成当日结论。
+  // 两种缺法要分开说，因为要补的日子不同。
+  if (args.format === 'daily' && !scoped.some((r) => r.since === 'daily')) {
+    throw new Error(`${actualEnd} 没有 daily 快照，无法生成日报（只有 weekly/monthly 不能顶替）`);
+  }
   if (args.format !== 'daily' && !rows.some((r) => r.since === 'daily')) {
     throw new Error(`窗口 ${period.start} ~ ${period.end} 没有 daily 样本，无法生成${args.format === 'weekly' ? '周报' : '月报'}`);
   }
+
+  const cur = computeStats(scoped, { end: period.end });
+  const prev = prevRows.length ? computeStats(prevRows, { end: period.prevEnd }) : null;
 
   let report;
   let name;

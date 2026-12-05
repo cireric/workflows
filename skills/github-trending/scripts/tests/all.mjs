@@ -7,4 +7,5 @@ import './metrics.test.mjs';
 import './signals.test.mjs';
 import './render.test.mjs';
 import './collect.test.mjs';
+import './analyze.test.mjs';
 import './invoked.test.mjs';

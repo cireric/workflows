@@ -54,17 +54,18 @@ node "<skill base directory>/scripts/analyze.mjs" --data <data-dir> --format mon
   - **有文案** → 可确认该榜此刻确实为空（页面事实，不是解析器坏了）。仍写 `data/.review-<date>-<since>.json`（标 `confirmed_empty: true`）并退出码 `4`，但措辞是「可确认该榜为空，是否补采由你决定」，不让人去怀疑解析器。
   - **无文案** → 既没条目也没空状态提示，疑似页面改版/被抓取降级，属技能缺陷。同样退出码 `4` 写凭据（标 `confirmed_empty: false`），把 `page_url` 交给用户核对。
   两种都不写快照、不重试、不记为 `.failed-*`（那是网络失败，重试有意义；这里重试没有意义）。确认前不要补采、不要出报告、不要改阈值。采集成功会清掉同日同档的 `.review-*`。
+- **缺 daily 就不出报告，不拿别的档顶替。** `analyze.mjs` 在两种缺法下都会抛错（退出码 `1`）：日报当天没有 daily 快照，或周报/月报窗口内一条 daily 都没有。`computeStats` 也拒绝在没有 daily 时计算——因为 weekly/monthly 的行混进来后，报告上的主题份额、语言分布会变成别的榜的数字，读者从报告上看不出来。这时要做的是如实说「缺 daily 数据，出不了报告」，不要用 weekly/monthly 的数字拼一份，也不要手写报告。
 - **不手改 `data/`。** 要修正就重跑对应日期；快照必须和页面可对账。
 
 ## 完成判据
 
 - 采集完成：三档文件齐全、行数与页面一致、对应 `.failed-*` 与 `.review-*` 已清除。
 - 报告完成：结论带样本量与基线、表格对得上 `--json`、头部有数据覆盖率、末尾有重算命令。
-- 改动完成：`node scripts/tests/all.mjs` 全绿（当前 63 条）。
+- 改动完成：`node scripts/tests/all.mjs` 全绿（当前 68 条）。
 
 ## 定时任务
 
-没有人在旁边回答问题时：先读 `data/.failed-*.json` 补采，再抓当天；退出码 `3` 停止并原样报错，`2` 继续出报告并注明缺口；退出码 `4` 停下并把 `.review-*.json` 里的 `page_url` 原样贴进摘要，注明「需人工核对页面」，不出报告、不补采、不改判据；最后一行摘要 + 报告路径。不提问，不猜数据。
+没有人在旁边回答问题时：先读 `data/.failed-*.json` 补采，再抓当天；退出码 `3` 停止并原样报错，`2` 继续出报告并注明缺口；退出码 `4` 停下并把 `.review-*.json` 里的 `page_url` 原样贴进摘要，注明「需人工核对页面」，不出报告、不补采、不改判据；**退出码 `1`（分析失败，常见于 daily 档缺失）停下并如实说缺数据**——原样转述错误信息、指出缺的是哪一天，不要用 weekly/monthly 顶替，不要手写报告；最后一行摘要 + 报告路径。不提问，不猜数据。
 
 ## 换机器 / 换网络
 
@@ -74,4 +75,4 @@ node "<skill base directory>/scripts/analyze.mjs" --data <data-dir> --format mon
 
 - `references/USAGE.md` — 全部参数、字段表、常见问题
 - `evals/evals.json` — 4 条行为用例与断言（日报、周报、档案检索、页面零条目）。改判断规则或退出码语义后必须重跑
-- `scripts/tests/all.mjs` — 63 条测试（含日报 golden 快照、采集编排与退出码、项目地图去重、自然周/月窗口与 --json 不落盘）；改 parser、词表或模板必须跑
+- `scripts/tests/all.mjs` — 68 条测试（含日报 golden 快照、采集编排与退出码、项目地图去重、自然周/月窗口与 --json 不落盘）；改 parser、词表或模板必须跑
