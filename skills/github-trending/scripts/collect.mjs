@@ -8,8 +8,7 @@ import { parseTrending } from './lib/parse.mjs';
 import { enrichRepos } from './lib/enrich.mjs';
 import { classify, detectNoise, TAXONOMY_VERSION } from './lib/taxonomy.mjs';
 import { localDate } from './lib/stats.mjs';
-import { SINCE_VALUES, writeSnapshot, markFailed, clearFailed, snapshotPath, listSnapshots, readSnapshot } from './lib/store.mjs';
-import { assertPageSize } from './lib/guard.mjs';
+import { SINCE_VALUES, writeSnapshot, markFailed, clearFailed, snapshotPath } from './lib/store.mjs';
 
 const SKILL_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -74,13 +73,6 @@ function parseInterval(s) {
 
 // fetched_at 存 UTC（带 Z），跨时区无歧义；date 用本机/配置时区
 
-/** 页面上榜条数的健全性检查：太少或相比上次骤变，多半是页面改版而不是榜单变了。 */
-function previousCounts(out, date, since) {
-  return listSnapshots(out)
-    .filter((s) => s.since === since && s.date < date)
-    .map((s) => (readSnapshot(out, s.date, since) ?? []).length);
-}
-
 async function collectOne({ since, date, out, language, enrich, force, minIntervalMs }) {
   const file = snapshotPath(out, date, since);
   if (fs.existsSync(file) && !force && minIntervalMs > 0) {
@@ -91,8 +83,8 @@ async function collectOne({ since, date, out, language, enrich, force, minInterv
   }
 
   const { html, ms, attempts } = await fetchTrendingHtml({ since, language });
+  // 条数由页面决定，parseTrending 内部只校验「解析行数 = 页面上榜条目数」，不与历史比。
   const parsed = parseTrending(html, { since });
-  assertPageSize(parsed.length, previousCounts(out, date, since));
 
   const enriched = enrich ? await enrichRepos(parsed.map((r) => r.repo)) : new Map();
   let enrichFailures = 0;

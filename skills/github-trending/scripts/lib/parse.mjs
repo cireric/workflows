@@ -24,8 +24,34 @@ export const HEAT_LABEL = {
 };
 
 /**
+ * 页面上一个榜单条目都没有。
+ * 这不能自证是「该榜此刻确实为空」还是「页面改版/被抓取降级」，所以单独成一种错误：
+ * 调用方据此请人去核对真实页面，而不是当成普通抓取失败重试。
+ */
+export class EmptyTrendingPage extends Error {
+  constructor({ blocks = 0 } = {}) {
+    super('parseTrending: 页面上没有 <article class="Box-row"> 条目');
+    this.name = 'EmptyTrendingPage';
+    this.code = 'EMPTY_TRENDING_PAGE';
+    this.blocks = blocks;
+  }
+}
+
+/** 页面上有 N 个条目，但解析器只认出 M 个（M<N）：解析器漏读，属页面改版。 */
+export class PartialParse extends Error {
+  constructor(blocks, parsed) {
+    super(`parseTrending: 页面 ${blocks} 条，只解析出 ${parsed} 条 — 解析器漏读，疑似页面结构变化`);
+    this.name = 'PartialParse';
+    this.code = 'PARTIAL_PARSE';
+    this.blocks = blocks;
+    this.parsed = parsed;
+  }
+}
+
+/**
  * 解析 github.com/trending 的服务端渲染页面。
- * 页面每档返回的条数会变（2026-12 实测 16 条），不写死 25。
+ * 条数由页面决定：同一时刻全局榜 11 条、javascript 榜 6 条、typescript 榜 17 条都出现过，
+ * 所以既不写死 25，也不设下限——只要求解析结果与页面上的条目数一一对齐。
  */
 export function parseTrending(html, { since = 'daily' } = {}) {
   if (!html || typeof html !== 'string') throw new Error('parseTrending: empty html');
@@ -62,6 +88,10 @@ export function parseTrending(html, { since = 'daily' } = {}) {
     });
   }
 
-  if (repos.length < 5) throw new Error(`parseTrending: only ${repos.length} rows parsed — page structure likely changed`);
+  // 条数不是结构信号：页面给几条就存几条。真正的结构变化表现为「页面上有 N 个条目，
+  // 解析器只认出 M 个（M<N）」，那才是漏读；用对齐检查抓它，而不是拿条数跟历史比。
+  const blocks = chunks.length;
+  if (blocks === 0) throw new EmptyTrendingPage({ blocks });
+  if (repos.length !== blocks) throw new PartialParse(blocks, repos.length);
   return repos;
 }
