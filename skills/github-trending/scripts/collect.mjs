@@ -16,6 +16,7 @@ import {
   snapshotPath,
   markNeedsReview,
   clearNeedsReview,
+  normalizeLanguage,
 } from './lib/store.mjs';
 
 const SKILL_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -76,6 +77,7 @@ function parseArgs(argv) {
   }
   if (a.since !== 'all' && !SINCE_VALUES.includes(a.since)) throw new Error(`--since 只能是 all|${SINCE_VALUES.join('|')}`);
   if (a.date && !/^\d{4}-\d{2}-\d{2}$/.test(a.date)) throw new Error('--date 格式必须是 YYYY-MM-DD');
+  a.language = normalizeLanguage(a.language);
   return a;
 }
 
@@ -89,7 +91,7 @@ function parseInterval(s) {
 // fetched_at 存 UTC（带 Z），跨时区无歧义；date 用本机/配置时区
 
 async function collectOne({ since, date, out, language, enrich, force, minIntervalMs }) {
-  const file = snapshotPath(out, date, since);
+  const file = snapshotPath(out, date, since, language);
   if (fs.existsSync(file) && !force && minIntervalMs > 0) {
     const age = Date.now() - fs.statSync(file).mtimeMs;
     if (age < minIntervalMs) {
@@ -155,10 +157,10 @@ async function collectOne({ since, date, out, language, enrich, force, minInterv
     // 覆盖旧快照要留痕：trending 一天内会变，覆盖等于换了一份事实
     fs.appendFileSync(
       path.join(out, 'data', '.overwrites.jsonl'),
-      JSON.stringify({ date, since, at: new Date().toISOString(), oldBytes: fs.statSync(file).size }) + '\n',
+      JSON.stringify({ date, since, language, at: new Date().toISOString(), oldBytes: fs.statSync(file).size }) + '\n',
     );
   }
-  writeSnapshot(out, date, since, rows);
+  writeSnapshot(out, date, since, rows, language);
   clearFailed(out, date, since);
   clearNeedsReview(out, date, since);
   return { since, rows: rows.length, enrichFailures, ms, attempts, file };

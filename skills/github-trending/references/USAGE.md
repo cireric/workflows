@@ -40,7 +40,7 @@ bash scripts/collect.sh --out docs/github-trending --since all
 | `--out <dir>` | 数据根目录，默认 `./docs/github-trending` |
 | `--since all\|daily\|weekly\|monthly` | 抓哪几档，默认 all |
 | `--date YYYY-MM-DD` | 落成哪天的快照，默认今天；补采用 |
-| `--language <lang>` | 只抓某个语言榜，如 `python` |
+| `--language <lang>` | 只抓某个语言榜，如 `python`。落成 `YYYY-MM-DD.<band>.<lang>.jsonl`，与全局榜互不覆盖；只接受字母数字和 `+ # . _ -`，自动转小写 |
 | `--proxy <url>` | 临时覆盖代理；不传则读 `GITHUB_TRENDING_PROXY` 或 `config.local.json` |
 | `--no-enrich` | 跳过 API 补全，只留页面字段 |
 | `--min-interval <dur>` | 距上次快照不足该时长就跳过，默认 `6h`（同日重跑会覆盖，等于换了一份事实） |

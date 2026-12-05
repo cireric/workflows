@@ -13,7 +13,8 @@ trending 页只显示「此刻」：昨天的榜单抓不回来，官方也没�
 
 | 事实 | 来源 | 规则 |
 |---|---|---|
-| 榜单 / 名次 / 描述 | trending 页面 | 每天每档一份 `data/YYYY-MM-DD.<band>.jsonl`；同日重跑覆盖，覆盖记 `data/.overwrites.jsonl` |
+| 榜单 / 名次 / 描述 | trending 页面 | 每天每档一份 `data/YYYY-MM-DD.<band>.jsonl`；同日重跑覆盖，覆盖记 `data/.overwrites.jsonl`（带 language） |
+| 语言榜 | trending 页面 | `--language` 抓的单语言榜落成 `data/YYYY-MM-DD.<band>.<language>.jsonl`。它是采集便利，**不是档案口径**：时间序列只读全局榜，语言榜混进来会让主题份额失真 |
 | 周/月榜快照 | trending 页面 | `.weekly.jsonl` / `.monthly.jsonl` 是当天看到的官方周/月榜，不是周/月汇总；时间序列统计只用 `.daily.jsonl`，它们只用于 `crossBand` 与证据 |
 | `heat` | 页面原文 | `stars today / this week / this month`。不由本技能计算——页面的数是滚动估算，拿两次快照的总 star 相减会在漏采日造出假峰值 |
 | 仓库元数据 | GitHub GraphQL | `created_at / stars_total / topics / license`；单条失败写 `enrich_error`，行保留 |
@@ -56,7 +57,7 @@ node "<skill base directory>/scripts/analyze.mjs" --data <data-dir> --format mon
 
 - 采集完成：三档文件齐全、行数与页面一致、对应 `.failed-*` 与 `.review-*` 已清除。
 - 报告完成：结论带样本量与基线、表格对得上 `--json`、头部有数据覆盖率、末尾有重算命令。
-- 改动完成：`node scripts/tests/all.mjs` 全绿（当前 47 条）。
+- 改动完成：`node scripts/tests/all.mjs` 全绿（当前 50 条）。
 
 ## 定时任务
 
@@ -69,4 +70,4 @@ node "<skill base directory>/scripts/analyze.mjs" --data <data-dir> --format mon
 ## 参考
 
 - `references/USAGE.md` — 全部参数、字段表、常见问题
-- `scripts/tests/all.mjs` — 47 条测试（含日报 golden 快照、项目地图去重、自然周/月窗口与 --json 不落盘）；改 parser、词表或模板必须跑
+- `scripts/tests/all.mjs` — 50 条测试（含日报 golden 快照、项目地图去重、自然周/月窗口与 --json 不落盘）；改 parser、词表或模板必须跑

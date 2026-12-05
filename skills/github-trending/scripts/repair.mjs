@@ -50,14 +50,15 @@ async function main() {
   let repaired = 0;
 
   for (const snap of snaps) {
-    const rows = readSnapshot(args.data, snap.date, snap.since) ?? [];
+    const rows = readSnapshot(args.data, snap.date, snap.since, snap.language) ?? [];
     scanned += rows.length;
     const broken = rows.filter(hasHole);
     if (!broken.length) continue;
     holes += broken.length;
 
+    const tag = `${snap.date} ${snap.since}${snap.language ? ` [${snap.language}]` : ''}`;
     if (args.dryRun) {
-      console.log(`dry-run ${snap.date} ${snap.since}: ${broken.length} 条待补`);
+      console.log(`dry-run ${tag}: ${broken.length} 条待补`);
       continue;
     }
 
@@ -70,10 +71,10 @@ async function main() {
       fixed++;
     }
     if (fixed) {
-      writeSnapshot(args.data, snap.date, snap.since, rows);
-      console.log(`repaired ${snap.date} ${snap.since}: ${fixed}/${broken.length}`);
+      writeSnapshot(args.data, snap.date, snap.since, rows, snap.language);
+      console.log(`repaired ${tag}: ${fixed}/${broken.length}`);
     } else {
-      console.log(`skipped  ${snap.date} ${snap.since}: 补全失败（token 或网络）`);
+      console.log(`skipped  ${tag}: 补全失败（token 或网络）`);
     }
     repaired += fixed;
   }

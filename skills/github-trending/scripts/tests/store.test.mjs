@@ -15,6 +15,8 @@ import {
   clearNeedsReview,
   markerPath,
   pendingMarkers,
+  readRange,
+  normalizeLanguage,
 } from '../lib/store.mjs';
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'gt-store-'));
@@ -76,4 +78,47 @@ test('未知标记类型直接报错，不会写出无法回收的文件', () =>
   const root = tmp();
   assert.throws(() => markerPath(root, 'typo', '2026-12-02', 'daily'), /未知标记类型/);
   assert.throws(() => pendingMarkers(root, 'typo'), /未知标记类型/);
+});
+
+test('同一天同档不同语言是两份快照，互不覆盖', () => {
+  const root = tmp();
+  writeSnapshot(root, '2026-12-05', 'daily', [{ rank: 1, repo: 'global/one' }]);
+  writeSnapshot(root, '2026-12-05', 'daily', [{ rank: 1, repo: 'js/one' }, { rank: 2, repo: 'js/two' }], 'javascript');
+
+  // 全局榜仍是 1 条：语言榜不再顶掉它
+  assert.equal(readSnapshot(root, '2026-12-05', 'daily').length, 1);
+  assert.equal(readSnapshot(root, '2026-12-05', 'daily')[0].repo, 'global/one');
+  assert.equal(readSnapshot(root, '2026-12-05', 'daily', 'javascript').length, 2);
+
+  assert.deepEqual(
+    listSnapshots(root).map((s) => `${s.date}.${s.since}${s.language ? `.${s.language}` : ''}`),
+    ['2026-12-05.daily', '2026-12-05.daily.javascript'],
+  );
+});
+
+test('时间序列默认只读全局榜，语言榜不混进来', () => {
+  const root = tmp();
+  writeSnapshot(root, '2026-12-05', 'daily', [{ rank: 1, repo: 'global/one', heat: 10 }]);
+  writeSnapshot(root, '2026-12-05', 'daily', [{ rank: 1, repo: 'js/one', heat: 99 }], 'javascript');
+
+  const globalOnly = readRange(root, {});
+  assert.deepEqual(globalOnly.map((r) => r.repo), ['global/one']);
+  assert.equal(globalOnly[0].since, 'daily');
+  assert.equal(globalOnly[0].band_language, '');
+
+  // 显式要全量时才带上语言榜（人工核查用），并标出它来自哪条榜
+  const all = readRange(root, { allLanguages: true });
+  assert.equal(all.length, 2);
+  assert.deepEqual(all.map((r) => r.band_language).sort(), ['', 'javascript']);
+  assert.deepEqual(readRange(root, { language: 'javascript' }).map((r) => r.repo), ['js/one']);
+});
+
+test('--language 白名单挡住路径穿越，且归一成小写', () => {
+  assert.equal(normalizeLanguage('Python'), 'python');
+  assert.equal(normalizeLanguage('c++'), 'c++');
+  assert.equal(normalizeLanguage('objective-c'), 'objective-c');
+  assert.equal(normalizeLanguage(''), '');
+  for (const bad of ['../evil', 'a/b', 'a\\b', 'a b', '..', 'a:b']) {
+    assert.throws(() => normalizeLanguage(bad), /--language 只接受/, `应拒绝 ${bad}`);
+  }
 });
