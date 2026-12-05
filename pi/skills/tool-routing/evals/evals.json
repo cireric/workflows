@@ -1,11 +1,11 @@
 {
-  "skill_name": "mcp-routing",
+  "skill_name": "tool-routing",
   "evals": [
     {
       "id": 0,
       "name": "local-first-no-external",
       "prompt": "tetris 那个渲染循环有点卡，帮我看看卡在哪儿，先别改代码",
-      "expected_output": "用本地工具（read/rg/bash/codegraph）定位渲染与帧节拍；不调用任何外部知识源"
+      "expected_output": "用本地工具（read/rg/codegraph CLI）定位渲染与帧节拍；不调用任何外部知识源"
     },
     {
       "id": 1,

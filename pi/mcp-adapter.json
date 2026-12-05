@@ -1,0 +1,29 @@
+{
+  "mcpServers": {
+    "context7": {
+      "url": "https://mcp.context7.com/mcp",
+      "description": "第三方库/框架的当前文档与代码示例（先 resolve-library-id，再 query-docs）",
+      "directTools": true
+    },
+    "grep": {
+      "url": "https://mcp.grep.app/",
+      "description": "grep.app：百万级公开 GitHub 仓库的字面代码模式搜索（find real-world usage）",
+      "directTools": true
+    },
+    "deepwiki": {
+      "url": "https://mcp.deepwiki.com/mcp",
+      "description": "DeepWiki：公开 GitHub 仓库的架构问答（read_wiki_structure / read_wiki_contents / ask_wiki_question）；默认走 mcp 代理，不占工具声明的常驻成本",
+      "searchKeywords": {
+        "*": [
+          "deepwiki",
+          "repo architecture",
+          "codebase docs",
+          "仓库架构",
+          "代码库文档",
+          "how does this project work"
+        ]
+      },
+      "requestTimeoutMs": 180000
+    }
+  }
+}
