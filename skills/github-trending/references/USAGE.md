@@ -48,7 +48,7 @@ bash scripts/collect.sh --out docs/github-trending --since all
 
 退出码：`0` 正常，`2` 部分补全失败，`3` 抓取失败，`4` 页面无条目需人工核对。抓取失败留 `data/.failed-<date>-<since>.json`，下次带着这个日期补采即可。
 
-`4` 是「抓取成功但页面上一个 `<article class="Box-row">` 都没有」——脚本分不清是**该榜此刻确实为空**还是**页面改版/被抓取降级**，两者处理方式相反，所以停下来请人核对。此时写 `data/.review-<date>-<since>.json`，里面带 `page_url`、响应字节数和三条核对步骤；不写快照、不重试。把 `page_url` 原样交给用户打开确认：页面有条目 → 技能解析器跟不上结构（存 HTML 更新 `scripts/fixtures/`，再改 `lib/parse.mjs`）；确实为空 → 属页面事实，删掉该标记后按需处理。采集成功会清掉同日同档的 `.review-*`。
+`4` 是「抓取成功但页面上一个 `<article class="Box-row">` 都没有」。页面自己给了判据：空榜会渲染空状态文案。有文案 → 可确认该榜此刻确实为空（`confirmed_empty: true`）；无文案 → 疑似页面改版（`confirmed_empty: false`），两者处理方式相反。此时写 `data/.review-<date>-<since>.json`，里面带 `page_url`、响应字节数和三条核对步骤；不写快照、不重试。把 `page_url` 原样交给用户打开确认：页面有条目 → 技能解析器跟不上结构（存 HTML 更新 `scripts/fixtures/`，再改 `lib/parse.mjs`）；确实为空 → 属页面事实，删掉该标记后按需处理。采集成功会清掉同日同档的 `.review-*`。
 
 ## 报告
 

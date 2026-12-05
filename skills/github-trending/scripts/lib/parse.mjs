@@ -25,17 +25,27 @@ export const HEAT_LABEL = {
 
 /**
  * 页面上一个榜单条目都没有。
- * 这不能自证是「该榜此刻确实为空」还是「页面改版/被抓取降级」，所以单独成一种错误：
- * 调用方据此请人去核对真实页面，而不是当成普通抓取失败重试。
+ *
+ * 两种可能：该榜此刻确实为空（页面事实），或页面改版/被抓取降级（技能缺陷）。
+ * 页面自己给了判据：空榜会渲染一句空状态文案。有文案 → 可确认是空榜；
+ * 没有文案却有 0 条目 → 才是真的可疑。调用方据此决定要不要请人核对。
  */
 export class EmptyTrendingPage extends Error {
-  constructor({ blocks = 0 } = {}) {
-    super('parseTrending: 页面上没有 <article class="Box-row"> 条目');
+  constructor({ blocks = 0, confirmed = false } = {}) {
+    super(
+      confirmed
+        ? 'parseTrending: 页面没有任何榜单条目（含空状态文案，可确认该榜此刻为空）'
+        : 'parseTrending: 页面没有 <article class="Box-row"> 条目，也没有空状态文案 — 疑似页面改版',
+    );
     this.name = 'EmptyTrendingPage';
     this.code = 'EMPTY_TRENDING_PAGE';
     this.blocks = blocks;
+    this.confirmed = confirmed;
   }
 }
+
+/** 空榜时空状态文案；实测 0 条目必有、有条目必无。 */
+export const EMPTY_STATE_RE = /don[’']t have any trending repositories/i;
 
 /** 页面上有 N 个条目，但解析器只认出 M 个（M<N）：解析器漏读，属页面改版。 */
 export class PartialParse extends Error {
@@ -91,7 +101,7 @@ export function parseTrending(html, { since = 'daily' } = {}) {
   // 条数不是结构信号：页面给几条就存几条。真正的结构变化表现为「页面上有 N 个条目，
   // 解析器只认出 M 个（M<N）」，那才是漏读；用对齐检查抓它，而不是拿条数跟历史比。
   const blocks = chunks.length;
-  if (blocks === 0) throw new EmptyTrendingPage({ blocks });
+  if (blocks === 0) throw new EmptyTrendingPage({ blocks, confirmed: EMPTY_STATE_RE.test(html) });
   if (repos.length !== blocks) throw new PartialParse(blocks, repos.length);
   return repos;
 }

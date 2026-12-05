@@ -130,6 +130,7 @@ export async function collectOne({
         htmlBytes: html.length,
         fetchedAt: new Date().toISOString(),
         blocks: e.blocks ?? 0,
+        confirmedEmpty: Boolean(e.confirmed),
       },
     });
   }
@@ -200,9 +201,12 @@ export async function main(argv = process.argv.slice(2), { collect = collectOne,
       if (e.needsReview) {
         // 空页面：不是网络故障，重试没有意义。留凭据 + 打印核对清单，由 agent 请人验证真实页面。
         needsReview++;
-        const { url, htmlBytes, fetchedAt, blocks } = e.needsReview;
+        const { url, htmlBytes, fetchedAt, blocks, confirmedEmpty } = e.needsReview;
         const marker = markNeedsReview(args.out, date, since, {
-          reason: `页面 ${url} 抓取成功（${htmlBytes} 字节）但没有任何榜单条目`,
+          reason: confirmedEmpty
+            ? `页面 ${url} 抓取成功（${htmlBytes} 字节），页面自带空状态文案：该榜此刻确实没有榜单条目`
+            : `页面 ${url} 抓取成功（${htmlBytes} 字节）但既没有榜单条目、也没有空状态文案，疑似页面改版`,
+          confirmed_empty: confirmedEmpty,
           page_url: url,
           language: args.language || null,
           fetched_at: fetchedAt,
@@ -212,7 +216,11 @@ export async function main(argv = process.argv.slice(2), { collect = collectOne,
         });
         log.error(`review ${date} ${since}: ${e.message}`);
         log.error(`       页面 ${url} 返回 200、${htmlBytes} 字节，但 0 个榜单条目。`);
-        log.error('       需要人核对真实页面：该榜此刻是否确实为空，还是技能解析器跟不上了。');
+        log.error(
+          confirmedEmpty
+            ? '       页面自带空状态文案，可确认该榜此刻为空（不是解析器漏读）；是否补采由你决定。'
+            : '       页面既无条目也无空状态文案：需要人核对真实页面，疑似解析器跟不上结构。',
+        );
         log.error(`       核对清单与凭据 → ${marker}`);
         continue;
       }

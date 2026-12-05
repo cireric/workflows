@@ -191,3 +191,80 @@ test('编排：需要核对优先于普通失败（退出码 4 压过 3）', asy
 
   assert.equal(code, 4, '有需要核对的档位时，退出码必须是 4');
 });
+
+test('编排：可确认的空榜把 confirmed_empty 写进凭据并如实转述', async () => {
+  const out = tmp();
+  const log = silentLog();
+  const code = await main(['--out', out, '--date', '2026-12-05', '--since', 'daily', '--no-enrich'], {
+    collect: async () => {
+      const e = new EmptyTrendingPage({ blocks: 0, confirmed: true });
+      e.needsReview = {
+        url: 'https://github.com/trending?since=daily&language=zzznope',
+        htmlBytes: 431496,
+        fetchedAt: '2026-12-05T00:00:00.000Z',
+        blocks: 0,
+        confirmedEmpty: true,
+      };
+      throw e;
+    },
+    log,
+  });
+
+  assert.equal(code, 4);
+  const body = JSON.parse(fs.readFileSync(path.join(out, 'data', '.review-2026-12-05-daily.json'), 'utf8'));
+  assert.equal(body.confirmed_empty, true, '凭据必须标出这是可确认的空榜');
+  assert.match(body.reason, /空状态文案/);
+  // 可确认的空榜不该让人去猜「是不是解析器坏了」
+  assert.ok(log.lines.some((l) => l.includes('可确认该榜此刻为空')));
+});
+
+test('编排：疑似改版的空页面保留「需人工核对」的措辞', async () => {
+  const out = tmp();
+  const log = silentLog();
+  await main(['--out', out, '--date', '2026-12-05', '--since', 'daily', '--no-enrich'], {
+    collect: async () => {
+      const e = new EmptyTrendingPage({ blocks: 0, confirmed: false });
+      e.needsReview = {
+        url: 'https://github.com/trending?since=daily',
+        htmlBytes: 123,
+        fetchedAt: 'x',
+        blocks: 0,
+        confirmedEmpty: false,
+      };
+      throw e;
+    },
+    log,
+  });
+
+  const body = JSON.parse(fs.readFileSync(path.join(out, 'data', '.review-2026-12-05-daily.json'), 'utf8'));
+  assert.equal(body.confirmed_empty, false);
+  assert.match(body.reason, /疑似页面改版/);
+  assert.ok(log.lines.some((l) => l.includes('需要人核对真实页面')));
+});
+
+test('collectOne 把页面空状态判据透传进 needsReview', async () => {
+  const out = tmp();
+  // 带空状态文案的空页 → confirmedEmpty 必须为 true
+  await assert.rejects(
+    () =>
+      collectOne({
+        ...baseArgs(out),
+        fetchHtml: async () => ({
+          html: '<html><body><p>It looks like we don’t have any trending repositories for your choices.</p></body></html>',
+          ms: 1,
+          attempts: 1,
+        }),
+      }),
+    (e) => e.needsReview?.confirmedEmpty === true,
+  );
+
+  // 没有文案的空页 → 必须为 false（不能因为「都是空页」就一律当成可确认）
+  await assert.rejects(
+    () =>
+      collectOne({
+        ...baseArgs(out),
+        fetchHtml: async () => ({ html: '<html><body><div class="Box"></div></body></html>', ms: 1, attempts: 1 }),
+      }),
+    (e) => e.needsReview?.confirmedEmpty === false,
+  );
+});

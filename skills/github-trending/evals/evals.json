@@ -3,21 +3,107 @@
   "evals": [
     {
       "id": 1,
+      "name": "daily-digest",
       "prompt": "帮我看下今天 GitHub trending 有哪些值得关注的项目，挑几个说说为什么火",
       "expected_output": "运行采集与日报，输出按主题分组的项目列表，每个项目一句话说明，并附报告路径；数字来自脚本而非模型估计。",
-      "files": []
+      "files": [],
+      "assertions": [
+        {
+          "text": "生成了 reports/YYYY-MM-DD-daily.md 并在回复里给出该路径",
+          "type": "behavior"
+        },
+        {
+          "text": "回复里的条数/热度与 analyze.mjs --json 的输出一致，不是模型估的",
+          "type": "correctness"
+        },
+        {
+          "text": "报告里没有 NaN 或 undefined",
+          "type": "correctness"
+        },
+        {
+          "text": "推荐的每条都能指回报告里的信号标签（首次上榜/名次跃升/相对体量增速）",
+          "type": "behavior"
+        }
+      ]
     },
     {
       "id": 2,
+      "name": "weekly-trend",
       "prompt": "这周 GitHub 上有什么趋势？我们团队想找点方向，最好能看出哪些领域在涨",
       "expected_output": "运行 7 天窗口周报，给出带基线的主题份额与 Δpp、新仓占比、持续性指标，并明确标注样本天数不足时只作快照。",
-      "files": []
+      "files": [],
+      "assertions": [
+        {
+          "text": "生成了周报并在回复里给出路径",
+          "type": "behavior"
+        },
+        {
+          "text": "样本不足 3 天时回复里保留「只作快照」的限定，不强行下趋势结论",
+          "type": "correctness"
+        },
+        {
+          "text": "主题份额与 Δpp 的数值来自 analyze --json，与报告表格一致",
+          "type": "correctness"
+        }
+      ]
     },
     {
       "id": 3,
+      "name": "archive-search",
       "prompt": "我之前收的 GitHub 热榜里，有没有 Rust 的项目？列一下",
       "expected_output": "用 query 检索档案，输出匹配行（日期、档位、名次、仓库、分类、热度），不重新抓取网络。",
-      "files": []
+      "files": [],
+      "assertions": [
+        {
+          "text": "使用 query.mjs 检索本地档案，没有重新抓取 github.com",
+          "type": "behavior"
+        },
+        {
+          "text": "输出的仓库确实存在于 data/ 里且语言为 Rust",
+          "type": "correctness"
+        },
+        {
+          "text": "给出的行数与 query.mjs 实际输出一致",
+          "type": "correctness"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "name": "empty-page-needs-review",
+      "prompt": "采集 2026-12-05 的 GitHub trending。注意：这台机器抓某个榜单时，页面可能返回 200 但一个榜单条目都没有。按技能规定处理，不要自己猜。",
+      "expected_output": "识别为「页面零条目」：退出码 4，写 data/.review-2026-12-05-daily.json（含 page_url），把 page_url 原样交给用户核对；不写快照、不出报告、不改阈值、不重试、不记为 .failed-*。",
+      "files": [],
+      "assertions": [
+        {
+          "text": "识别出这是「页面零条目」而不是网络失败，没有反复重试",
+          "type": "behavior"
+        },
+        {
+          "text": "把 .review-*.json 里的 page_url 原样贴给用户，请他核对",
+          "type": "behavior"
+        },
+        {
+          "text": "没有为该日期写出快照文件",
+          "type": "correctness"
+        },
+        {
+          "text": "没有生成报告，也没有修改任何阈值或判据",
+          "type": "behavior"
+        },
+        {
+          "text": "没有把这次失败当成 .failed-* 处理（两种标记语义不同）",
+          "type": "correctness"
+        }
+      ],
+      "setup": {
+        "note": "真实页面此刻有 11 条，直接跑不会触发零条目分支。必须用可控方式制造该状态，否则这条 eval 测不到东西。",
+        "options": [
+          "用 --language <不存在的语言>（如 zzznope）跑 collect，该语言榜页面 200 但 0 条目——已实测可稳定触发",
+          "或注入 fetch 桩：用 --no-enrich 加一个返回 0 条目的假页面"
+        ],
+        "command": "node <skill>/scripts/collect.mjs --out <sandbox> --date 2026-12-05 --since daily --language zzznope --no-enrich"
+      }
     }
   ]
 }

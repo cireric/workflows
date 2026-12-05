@@ -77,3 +77,17 @@ test('页面上一个条目都没有时抛 EmptyTrendingPage（供上层请人�
 test('HTML 实体解码', () => {
   assert.equal(decodeEntities('a &amp; b &#39;c&#39; &lt;d&gt;'), "a & b 'c' <d>");
 });
+
+test('空页面：带空状态文案时判为「可确认的空榜」，不带的判为「疑似改版」', () => {
+  const withText = '<html><body><p>It looks like we don’t have any trending repositories for your choices.</p></body></html>';
+  assert.throws(
+    () => parseTrending(withText),
+    (e) => e instanceof EmptyTrendingPage && e.confirmed === true && /可确认该榜此刻为空/.test(e.message),
+  );
+
+  const withoutText = '<html><body><div class="Box"></div></body></html>';
+  assert.throws(
+    () => parseTrending(withoutText),
+    (e) => e instanceof EmptyTrendingPage && e.confirmed === false && /疑似页面改版/.test(e.message),
+  );
+});
