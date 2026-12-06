@@ -58,3 +58,5 @@ docs/research/
 !.env.example
 
 config.local.json
+
+.playwright-cli/
