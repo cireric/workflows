@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import path from 'node:path';
-import { readRange } from './lib/store.mjs';
+import { readRange, defaultDataRoot } from './lib/store.mjs';
 import { CATEGORY_LABEL } from './lib/taxonomy.mjs';
 
 const HELP = `用法:
@@ -9,7 +9,7 @@ const HELP = `用法:
                  [--top 20] [--json]`;
 
 function parseArgs(argv) {
-  const a = { data: path.resolve(process.cwd(), 'docs/github-trending'), top: 20 };
+  const a = { data: defaultDataRoot(), top: 20 };
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i];
     if (k === '--data') a.data = path.resolve(argv[++i]);
@@ -30,19 +30,27 @@ function parseArgs(argv) {
 
 const labelToId = new Map(Object.entries(CATEGORY_LABEL).map(([id, label]) => [label.toLowerCase(), id]));
 
-function main() {
-  const a = parseArgs(process.argv.slice(2));
+/** 过滤 + 排序。返回全部命中行（未截断），供 main 决定打印多少。 */
+export function queryRows(data, a) {
   if (a.since && !['daily', 'weekly', 'monthly'].includes(a.since)) throw new Error('--since 只能是 daily|weekly|monthly');
-  let rows = readRange(a.data, { from: a.from, to: a.to, since: a.since });
+  let rows = readRange(data, { from: a.from, to: a.to, since: a.since });
 
-  if (a.repo) rows = rows.filter((r) => r.repo.toLowerCase().includes(a.repo));
+  if (a.repo) {
+    const needle = a.repo.toLowerCase();
+    rows = rows.filter((r) => r.repo.toLowerCase().includes(needle));
+  }
   if (a.language) rows = rows.filter((r) => (r.language || '').toLowerCase() === a.language);
   if (a.category) {
     const id = labelToId.get(a.category) ?? a.category;
     rows = rows.filter((r) => r.category === id);
   }
 
-  rows.sort((x, y) => (x.date === y.date ? (x.since === y.since ? x.rank - y.rank : x.since.localeCompare(y.since)) : y.date.localeCompare(x.date)));
+  return rows.sort((x, y) => (x.date === y.date ? (x.since === y.since ? x.rank - y.rank : x.since.localeCompare(y.since)) : y.date.localeCompare(x.date)));
+}
+
+function main() {
+  const a = parseArgs(process.argv.slice(2));
+  const rows = queryRows(a.data, a);
   const top = rows.slice(0, a.top);
 
   if (a.json) {

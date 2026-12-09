@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 import path from 'node:path';
-import { listSnapshots, readSnapshot, writeSnapshot } from './lib/store.mjs';
+import { listSnapshots, readSnapshot, writeSnapshot, defaultDataRoot } from './lib/store.mjs';
 import { enrichRepos } from './lib/enrich.mjs';
+import { isInvokedDirectly } from './lib/invoked.mjs';
 
 const HELP = `用法:
   node repair.mjs --data <dir> [--date YYYY-MM-DD] [--since daily|weekly|monthly] [--dry-run]
@@ -9,7 +10,7 @@ const HELP = `用法:
 只补元数据空洞（enrich_error / 缺 created_at），不重抓榜单。`;
 
 function parseArgs(argv) {
-  const a = { data: path.resolve(process.cwd(), 'docs/github-trending'), dryRun: false };
+  const a = { data: defaultDataRoot(), dryRun: false };
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i];
     if (k === '--data') a.data = path.resolve(argv[++i]);
@@ -40,6 +41,14 @@ function merge(row, meta) {
 
 async function main() {
   const args = parseArgs(process.argv.slice(2));
+  await repair(args, { log: console });
+}
+
+/**
+ * 回补元数据空洞。enrichFn 可注入，测试据此在不联网的前提下验证「只补洞、不动好行」。
+ * @returns {{scanned:number, holes:number, repaired:number}}
+ */
+export async function repair(args, { enrichFn = enrichRepos, log = console } = {}) {
   const snaps = listSnapshots(args.data).filter(
     (s) => (!args.since || s.since === args.since) && (!args.date || s.date === args.date),
   );
@@ -58,11 +67,11 @@ async function main() {
 
     const tag = `${snap.date} ${snap.since}${snap.language ? ` [${snap.language}]` : ''}`;
     if (args.dryRun) {
-      console.log(`dry-run ${tag}: ${broken.length} 条待补`);
+      log.log(`dry-run ${tag}: ${broken.length} 条待补`);
       continue;
     }
 
-    const meta = await enrichRepos(broken.map((r) => r.repo));
+    const meta = await enrichFn(broken.map((r) => r.repo));
     let fixed = 0;
     for (const row of broken) {
       const m = meta.get(row.repo);
@@ -72,20 +81,23 @@ async function main() {
     }
     if (fixed) {
       writeSnapshot(args.data, snap.date, snap.since, rows, snap.language);
-      console.log(`repaired ${tag}: ${fixed}/${broken.length}`);
+      log.log(`repaired ${tag}: ${fixed}/${broken.length}`);
     } else {
-      console.log(`skipped  ${tag}: 补全失败（token 或网络）`);
+      log.log(`skipped  ${tag}: 补全失败（token 或网络）`);
     }
     repaired += fixed;
   }
 
-  console.log(`scanned ${scanned} rows, holes ${holes}, repaired ${repaired}`);
-  if (!args.dryRun && holes && !repaired) process.exit(2);
+  log.log(`scanned ${scanned} rows, holes ${holes}, repaired ${repaired}`);
+  if (!args.dryRun && holes && !repaired) process.exitCode = 2;
+  return { scanned, holes, repaired };
 }
 
-try {
-  await main();
-} catch (e) {
-  console.error(`error: ${e.message}`);
-  process.exit(1);
+if (isInvokedDirectly(import.meta.url)) {
+  try {
+    await main();
+  } catch (e) {
+    console.error(`error: ${e.message}`);
+    process.exit(1);
+  }
 }

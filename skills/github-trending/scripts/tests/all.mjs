@@ -9,3 +9,7 @@ import './render.test.mjs';
 import './collect.test.mjs';
 import './analyze.test.mjs';
 import './invoked.test.mjs';
+import './fetch.test.mjs';
+import './enrich.test.mjs';
+import './repair.test.mjs';
+import './query.test.mjs';

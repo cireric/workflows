@@ -1,20 +1,4 @@
-import { median, percentile, pct } from './stats.mjs';
-
-const DAY = 86400000;
-const daysBetween = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / DAY);
-
-const emptyDaily = (date) => ({
-  date,
-  n: 0,
-  heatMedian: null,
-  picks: [],
-  anomalies: [],
-  missed: [],
-  avoid: [],
-  themeDelta: [],
-  hasHistory: false,
-  historyDays: 0,
-});
+import { median, percentile, pct, daysBetween } from './stats.mjs';
 
 /** 每个仓库的历史指纹：首次出现、出现过的日期、各日名次。 */
 function indexHistory(history) {
@@ -35,7 +19,7 @@ function indexHistory(history) {
  */
 export function dailySignals({ rows, date, history = [], recentPicks = new Map(), cooldownDays = 3 } = {}) {
   const today = rows.filter((r) => r.date === date && r.since === 'daily');
-  if (!today.length) return emptyDaily(date);
+  if (!today.length) throw new Error(`dailySignals: ${date} 没有 daily 行`);
 
   const heats = today.map((r) => r.heat).filter(Number.isFinite);
   const heatMedian = median(heats);

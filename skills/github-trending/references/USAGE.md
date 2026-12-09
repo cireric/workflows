@@ -37,7 +37,7 @@ bash scripts/collect.sh --out docs/github-trending --since all
 
 | 参数 | 说明 |
 |---|---|
-| `--out <dir>` | 数据根目录，默认 `./docs/github-trending` |
+| `--out <dir>` | 数据根目录，默认 `GITHUB_TRENDING_DATA` 或 `config.local.json` 的 `dataDir` 或 `./docs/github-trending` |
 | `--since all\|daily\|weekly\|monthly` | 抓哪几档，默认 all |
 | `--date YYYY-MM-DD` | 落成哪天的快照，默认今天；补采用 |
 | `--language <lang>` | 只抓某个语言榜，如 `python`。落成 `YYYY-MM-DD.<band>.<lang>.jsonl`，与全局榜互不覆盖；只接受字母数字和 `+ # . _ -`，自动转小写 |
@@ -66,7 +66,7 @@ node scripts/analyze.mjs --data docs/github-trending --format monthly --window l
 |---|---|
 | `--format` | `daily` / `weekly` / `monthly` |
 | `--window` | `7d` / `30d` / `90d` / `all` / `last-week` / `last-month`；周报/月报用自然周期 |
-| `--date` | 以哪天为窗口终点，默认数据里最新一天 |
+| `--date` | 以哪天为窗口终点，默认**当天**；当天没有 daily 快照会报错退出，不回退到档案里最新那天 |
 | `--out` | 指定输出文件 |
 | `--json` | 输出指标原始值（含 `window.coverage`），不写报告 |
 
@@ -115,15 +115,17 @@ node scripts/query.mjs --data docs/github-trending --category ai-agent --from 20
 
 ## 本机配置
 
-只在这台机器成立的值（代理、时区）放技能目录下的 `config.local.json`，不要改 SKILL.md：
+只在这台机器成立的值（代理、时区、数据目录）放技能目录下的 `config.local.json`，不要改 SKILL.md：
 
 ```json
-{ "proxy": "http://<代理地址>:<端口>" }
+{ "proxy": "http://<代理地址>:<端口>", "dataDir": "docs/github-trending" }
 ```
 
 - 模板：`config.local.example.json`，复制成 `config.local.json` 再改成你的地址
 - 没有配置文件也能跑，只是直连；直连被掐断时会提示你去配
 - 解析顺序：`--proxy` > `GITHUB_TRENDING_PROXY` > `config.local.json` > 直连
+- `dataDir` 是四个脚本共用的数据根目录（`collect` 的 `--out`、`analyze`/`repair`/`query` 的 `--data` 的默认值）。相对路径按**当前工作目录**解析，所以同一份配置在多个工作区里会各自落到自己的 `docs/github-trending`；要固定到某处就写绝对路径
+- `dataDir` 的解析顺序：`GITHUB_TRENDING_DATA` > `config.local.json` > `./docs/github-trending`
 
 时区同理：`GITHUB_TRENDING_TZ` > 系统时区。快照的 `date` 按这个时区的自然日切分，`fetched_at` 统一存 UTC。
 

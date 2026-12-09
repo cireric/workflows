@@ -18,6 +18,7 @@ import {
   markNeedsReview,
   clearNeedsReview,
   normalizeLanguage,
+  defaultDataRoot,
 } from './lib/store.mjs';
 
 const SKILL_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -59,7 +60,7 @@ const HELP = `用法:
 退出码: 0 正常 / 2 部分补全失败 / 3 抓取失败 / 4 页面无条目，需人工核对（写 .review-<date>-<since>.json）`;
 
 function parseArgs(argv) {
-  const a = { out: path.resolve(process.cwd(), 'docs/github-trending'), since: 'all', enrich: true, force: false, json: false, minIntervalMs: 6 * 3600 * 1000, language: '' };
+  const a = { out: defaultDataRoot(), since: 'all', enrich: true, force: false, json: false, minIntervalMs: 6 * 3600 * 1000, language: '' };
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i];
     if (k === '--out') a.out = path.resolve(argv[++i]);

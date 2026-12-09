@@ -1,7 +1,25 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 export const SINCE_VALUES = ['daily', 'weekly', 'monthly'];
+
+const SKILL_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+
+/**
+ * 数据根目录是本机事实：GITHUB_TRENDING_DATA > config.local.json 的 dataDir > ./docs/github-trending。
+ * 相对路径按 cwd 解析，这样一份技能配置能在多个工作区各自落到自己的 docs 下。
+ */
+export function defaultDataRoot() {
+  if (process.env.GITHUB_TRENDING_DATA) return path.resolve(process.env.GITHUB_TRENDING_DATA);
+  try {
+    const cfg = JSON.parse(fs.readFileSync(path.join(SKILL_ROOT, 'config.local.json'), 'utf8'));
+    if (cfg.dataDir) return path.resolve(cfg.dataDir);
+  } catch {
+    /* 没有配置文件是正常情况 */
+  }
+  return path.resolve(process.cwd(), 'docs/github-trending');
+}
 
 export const dataDir = (root) => path.join(root, 'data');
 export const reportsDir = (root) => path.join(root, 'reports');
@@ -105,7 +123,7 @@ export function markerPath(root, kind, date, since) {
   return path.join(dataDir(root), `.${kind}-${date}-${since}.json`);
 }
 
-export function writeMarker(root, kind, date, since, payload = {}) {
+function writeMarker(root, kind, date, since, payload = {}) {
   const dir = dataDir(root);
   fs.mkdirSync(dir, { recursive: true });
   const file = markerPath(root, kind, date, since);
@@ -113,7 +131,7 @@ export function writeMarker(root, kind, date, since, payload = {}) {
   return file;
 }
 
-export function clearMarker(root, kind, date, since) {
+function clearMarker(root, kind, date, since) {
   const file = markerPath(root, kind, date, since);
   if (fs.existsSync(file)) fs.unlinkSync(file);
 }

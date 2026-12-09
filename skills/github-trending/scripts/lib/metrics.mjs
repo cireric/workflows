@@ -1,6 +1,4 @@
-import { median, pct, shareBy, percentile } from './stats.mjs';
-
-const daysBetween = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000);
+import { median, pct, shareBy, percentile, daysBetween } from './stats.mjs';
 
 export { daysBetween };
 

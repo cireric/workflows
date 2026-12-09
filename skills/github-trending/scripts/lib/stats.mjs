@@ -49,6 +49,8 @@ export function shareBy(rows, keyFn) {
 
 export const pp = (cur, prev) => Math.round((cur - prev) * 10) / 10;
 
+export const daysBetween = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000);
+
 export const bar = (value, max, width = 12) => {
   if (!max) return '';
   const n = Math.max(1, Math.round((value / max) * width));

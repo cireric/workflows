@@ -17,6 +17,7 @@ import {
   pendingMarkers,
   readRange,
   normalizeLanguage,
+  defaultDataRoot,
 } from '../lib/store.mjs';
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'gt-store-'));
@@ -120,5 +121,23 @@ test('--language 白名单挡住路径穿越，且归一成小写', () => {
   assert.equal(normalizeLanguage(''), '');
   for (const bad of ['../evil', 'a/b', 'a\\b', 'a b', '..', 'a:b']) {
     assert.throws(() => normalizeLanguage(bad), /--language 只接受/, `应拒绝 ${bad}`);
+  }
+});
+
+test('数据根目录：环境变量优先，相对路径按 cwd 解析，无配置时回落到 ./docs/github-trending', () => {
+  const saved = process.env.GITHUB_TRENDING_DATA;
+  try {
+    process.env.GITHUB_TRENDING_DATA = path.join(os.tmpdir(), 'gt-abs');
+    assert.equal(defaultDataRoot(), path.join(os.tmpdir(), 'gt-abs'));
+
+    // 相对路径跟着 cwd 走，这样同一份技能配置能在多个工作区各自落到自己的 docs 下
+    process.env.GITHUB_TRENDING_DATA = 'docs/github-trending';
+    assert.equal(defaultDataRoot(), path.resolve(process.cwd(), 'docs/github-trending'));
+
+    delete process.env.GITHUB_TRENDING_DATA;
+    assert.equal(defaultDataRoot(), path.resolve(process.cwd(), 'docs/github-trending'));
+  } finally {
+    if (saved === undefined) delete process.env.GITHUB_TRENDING_DATA;
+    else process.env.GITHUB_TRENDING_DATA = saved;
   }
 });

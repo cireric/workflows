@@ -86,6 +86,34 @@ test('有 daily 时照常出报告（守卫不能误伤正常路径）', () => {
   assert.equal(fs.existsSync(path.join(root, 'reports', '2026-12-03-daily.md')), true);
 });
 
+test('不传 --date 时按「今天」算，缺当天快照就报错，不回退到档案最新那天', () => {
+  // 档案停在 2026-12-02，今天不可能是那天：终点必须取今天，而不是 lastDate
+  const root = tmp();
+  writeSnapshot(root, '2026-12-02', 'daily', [row({ date: '2026-12-02', heat: 50 })]);
+  assert.throws(
+    () => run({ data: root, format: 'daily', window: '7d', json: false }),
+    /没有 daily 快照，无法生成日报/,
+  );
+  assert.equal(fs.existsSync(path.join(root, 'reports', '2026-12-02-daily.md')), false);
+});
+
+test('元数据有洞时日报写明补全失败条数，无洞时不写', () => {
+  const root = tmp();
+  writeSnapshot(root, '2026-12-02', 'daily', [
+    row({ date: '2026-12-02', heat: 50, enrich_error: 'graphql: boom', stars_total: null, created_at: null }),
+    row({ date: '2026-12-02', heat: 60, repo: 'c/d' }),
+  ]);
+  run({ data: root, format: 'daily', window: '7d', date: '2026-12-02', json: false });
+  const md = fs.readFileSync(path.join(root, 'reports', '2026-12-02-daily.md'), 'utf8');
+  assert.match(md, /元数据补全失败 1\/2 条/);
+  assert.match(md, /repair\.sh/);
+
+  const clean = tmp();
+  writeSnapshot(clean, '2026-12-02', 'daily', [row({ date: '2026-12-02', heat: 50 })]);
+  run({ data: clean, format: 'daily', window: '7d', date: '2026-12-02', json: false });
+  assert.doesNotMatch(fs.readFileSync(path.join(clean, 'reports', '2026-12-02-daily.md'), 'utf8'), /元数据补全失败/);
+});
+
 test('computeStats：没有 daily 行时抛错，不回退到其它档位', async () => {
   const { computeStats } = await import('../lib/metrics.mjs');
   assert.throws(

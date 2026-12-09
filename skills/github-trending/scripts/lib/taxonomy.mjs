@@ -2,66 +2,18 @@
 export const TAXONOMY_VERSION = 'v1';
 
 export const CATEGORIES = [
-  {
-    id: 'ai-agent',
-    label: 'AI Agent',
-    kw: ['agent', 'agents', 'agentic', 'autonomous', 'mcp', 'tool-use', 'tool calling', 'multi-agent', 'workflow automation', 'claude code', 'skill bundle', 'skills framework', 'subagent'],
-  },
-  {
-    id: 'ai-model',
-    label: '模型与训练',
-    kw: ['llm', 'inference', 'diffusion', 'fine-tuning', 'finetune', 'transformer', 'cuda', 'quantization', 'embedding', 'pretraining', 'model weights', 'gguf'],
-  },
-  {
-    id: 'ai-app',
-    label: 'AI 应用',
-    kw: ['rag', 'chatbot', 'image generation', 'text-to-speech', 'voice clone', 'video generation', 'prompt engineering', 'ai assistant', 'copilot', 'ocr'],
-  },
-  {
-    id: 'devtool',
-    label: '开发工具',
-    kw: ['cli', 'linter', 'formatter', 'bundler', 'debugger', 'editor', 'plugin', 'vscode', 'terminal', 'shell', 'code review', 'devtool', 'developer tool', 'downloader'],
-  },
-  {
-    id: 'infra',
-    label: '基础设施',
-    kw: ['kubernetes', 'k8s', 'docker', 'terraform', 'proxy', 'serverless', 'observability', 'monitoring', 'load balancer', 'gateway', 'reverse proxy', 'ci/cd', 'nginx', 'web server', 'self-hosted'],
-  },
-  {
-    id: 'data',
-    label: '数据',
-    kw: ['database', 'sql', 'olap', 'etl', 'streaming', 'vector database', 'analytics', 'postgres', 'sqlite', 'data pipeline', 'query engine'],
-  },
-  {
-    id: 'web',
-    label: 'Web 前端',
-    kw: ['react', 'vue', 'svelte', 'nextjs', 'frontend', 'css', 'tailwind', 'ssr', 'ui library', 'component library', 'web framework', 'knowledge base', 'notion'],
-  },
-  {
-    id: 'runtime',
-    label: '语言与运行时',
-    kw: ['compiler', 'interpreter', 'package manager', 'wasm', 'webassembly', 'jvm', 'runtime', 'transpiler', 'language server', 'type checker'],
-  },
-  {
-    id: 'systems',
-    label: '系统',
-    kw: ['kernel', 'operating system', 'emulator', 'driver', 'embedded', 'file system', 'firmware', 'hypervisor', 'bootloader', 'low-level'],
-  },
-  {
-    id: 'security',
-    label: '安全',
-    kw: ['cve', 'pentest', 'penetration', 'encryption', 'authentication', 'sandbox', 'vulnerability', 'red team', 'exploit', 'malware', 'bug bounty'],
-  },
-  {
-    id: 'mobile',
-    label: '移动端',
-    kw: ['ios', 'android', 'flutter', 'react native', 'swiftui', 'kotlin', 'mobile app', 'app store', 'jailbreak', 'tweak'],
-  },
-  {
-    id: 'learning',
-    label: '学习资源',
-    kw: ['awesome', 'tutorial', 'course', 'roadmap', 'book', 'guide', 'curated list', 'cheat sheet', 'interview'],
-  },
+  { id: 'ai-agent', label: 'AI Agent', kw: ['agent', 'agents', 'agentic', 'autonomous', 'mcp', 'tool-use', 'tool calling', 'multi-agent', 'workflow automation', 'claude code', 'skill bundle', 'skills framework', 'subagent'] },
+  { id: 'ai-model', label: '模型与训练', kw: ['llm', 'inference', 'diffusion', 'fine-tuning', 'finetune', 'transformer', 'cuda', 'quantization', 'embedding', 'pretraining', 'model weights', 'gguf'] },
+  { id: 'ai-app', label: 'AI 应用', kw: ['rag', 'chatbot', 'image generation', 'text-to-speech', 'voice clone', 'video generation', 'prompt engineering', 'ai assistant', 'copilot', 'ocr'] },
+  { id: 'devtool', label: '开发工具', kw: ['cli', 'linter', 'formatter', 'bundler', 'debugger', 'editor', 'plugin', 'vscode', 'terminal', 'shell', 'code review', 'devtool', 'developer tool', 'downloader'] },
+  { id: 'infra', label: '基础设施', kw: ['kubernetes', 'k8s', 'docker', 'terraform', 'proxy', 'serverless', 'observability', 'monitoring', 'load balancer', 'gateway', 'reverse proxy', 'ci/cd', 'nginx', 'web server', 'self-hosted'] },
+  { id: 'data', label: '数据', kw: ['database', 'sql', 'olap', 'etl', 'streaming', 'vector database', 'analytics', 'postgres', 'sqlite', 'data pipeline', 'query engine'] },
+  { id: 'web', label: 'Web 前端', kw: ['react', 'vue', 'svelte', 'nextjs', 'frontend', 'css', 'tailwind', 'ssr', 'ui library', 'component library', 'web framework', 'knowledge base', 'notion'] },
+  { id: 'runtime', label: '语言与运行时', kw: ['compiler', 'interpreter', 'package manager', 'wasm', 'webassembly', 'jvm', 'runtime', 'transpiler', 'language server', 'type checker'] },
+  { id: 'systems', label: '系统', kw: ['kernel', 'operating system', 'emulator', 'driver', 'embedded', 'file system', 'firmware', 'hypervisor', 'bootloader', 'low-level'] },
+  { id: 'security', label: '安全', kw: ['cve', 'pentest', 'penetration', 'encryption', 'authentication', 'sandbox', 'vulnerability', 'red team', 'exploit', 'malware', 'bug bounty'] },
+  { id: 'mobile', label: '移动端', kw: ['ios', 'android', 'flutter', 'react native', 'swiftui', 'kotlin', 'mobile app', 'app store', 'jailbreak', 'tweak'] },
+  { id: 'learning', label: '学习资源', kw: ['awesome', 'tutorial', 'course', 'roadmap', 'book', 'guide', 'curated list', 'cheat sheet', 'interview'] },
 ];
 
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

@@ -16,7 +16,7 @@ const API = 'https://api.github.com/graphql';
  * token 由 collect.sh 从 `gh auth token` 注入；没有 token 时整批标错，不阻塞采集。
  * 本沙箱里 node 不能 spawn 子进程，所以这里只用 fetch。
  */
-export async function enrichRepos(repos, { token = process.env.GH_TOKEN || process.env.GITHUB_TOKEN, timeoutMs = 30000 } = {}) {
+export async function enrichRepos(repos, { token = process.env.GH_TOKEN || process.env.GITHUB_TOKEN, timeoutMs = 30000, fetchImpl = fetch, sleepImpl } = {}) {
   const map = new Map();
   if (!repos.length) return map;
   if (!token) {
@@ -33,7 +33,7 @@ export async function enrichRepos(repos, { token = process.env.GH_TOKEN || proce
   let lastErr;
   for (let attempt = 1; attempt <= 3; attempt++) {
     try {
-      const res = await fetch(API, {
+      const res = await fetchImpl(API, {
         method: 'POST',
         headers: {
           authorization: `bearer ${token}`,
@@ -47,13 +47,16 @@ export async function enrichRepos(repos, { token = process.env.GH_TOKEN || proce
         const body = await res.text();
         throw Object.assign(new Error(`http ${res.status}: ${body.slice(0, 120)}`), { fatal: true });
       }
-      json = await res.json();
-      if (res.status !== 200) throw new Error(`http ${res.status}: ${JSON.stringify(json).slice(0, 120)}`);
+      // 只有 200 才认这份 JSON：先赋值再判状态会把 5xx 的 body 当成功数据，
+      // 后面按 r0/r1 找不到就整批标成「not found or private」，把服务端故障伪装成仓库不存在。
+      const body = await res.json();
+      if (res.status !== 200) throw new Error(`http ${res.status}: ${JSON.stringify(body).slice(0, 120)}`);
+      json = body;
       break;
     } catch (e) {
       lastErr = e;
       if (e.fatal || attempt === 3) break;
-      await new Promise((r) => setTimeout(r, 2000 * 3 ** (attempt - 1)));
+      await (sleepImpl ?? ((ms) => new Promise((r) => setTimeout(r, ms))))(2000 * 3 ** (attempt - 1));
     }
   }
   if (!json) {

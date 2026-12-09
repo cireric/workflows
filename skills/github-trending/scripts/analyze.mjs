@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
 import path from 'node:path';
-import { readRange, listSnapshots, reportsDir } from './lib/store.mjs';
+import { readRange, listSnapshots, reportsDir, defaultDataRoot } from './lib/store.mjs';
 import { isInvokedDirectly } from './lib/invoked.mjs';
-import { addDays, pp, bar } from './lib/stats.mjs';
+import { addDays, pp, bar, localDate } from './lib/stats.mjs';
 import { computeStats, isoWeek, daysBetween } from './lib/metrics.mjs';
 import { dailySignals, weeklySignals } from './lib/signals.mjs';
 import { CATEGORY_LABEL, TAXONOMY_VERSION } from './lib/taxonomy.mjs';
@@ -13,7 +13,7 @@ const HELP = `用法:
                    [--date YYYY-MM-DD] [--out <file>] [--json]`;
 
 function parseArgs(argv) {
-  const a = { window: '7d', format: 'weekly', json: false, data: path.resolve(process.cwd(), 'docs/github-trending') };
+  const a = { window: '7d', format: 'weekly', json: false, data: defaultDataRoot() };
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i];
     if (k === '--data') a.data = path.resolve(argv[++i]);
@@ -125,14 +125,14 @@ function projectMap(rows, limit = 3) {
   return out;
 }
 
+const clip = (s = '', n = 80) => (s.length <= n ? s : s.slice(0, n).replace(/[\s,;:-]+\S*$/, '') + '…');
+
 function fmtRepo(r) {
   const heat = r.heat ? `+${r.heat.toLocaleString('en-US')}${r.since === 'weekly' ? '/wk' : r.since === 'monthly' ? '/mo' : '/d'}` : '';
   const stars = r.stars_total ? `${(r.stars_total / 1000).toFixed(1)}k★` : '';
   const days = r.days?.size > 1 ? `在榜 ${r.days.size} 天` : '';
   const meta = [r.language, heat, stars, days].filter(Boolean).join(' · ');
-  let desc = r.description || '';
-  if (desc.length > 110) desc = desc.slice(0, 110).replace(/[\s,;:-]+\S*$/, '') + '…';
-  return `- [${r.repo}](${r.url}) — ${desc}${meta ? `（${meta}）` : ''}`;
+  return `- [${r.repo}](${r.url}) — ${clip(r.description || '', 110)}${meta ? `（${meta}）` : ''}`;
 }
 
 function windowCoverage(start, end, dates) {
@@ -213,8 +213,6 @@ function conclusions(cur, prev, ws, comparable) {
   return out;
 }
 
-const clip = (s = '', n = 80) => (s.length <= n ? s : s.slice(0, n).replace(/[\s,;:-]+\S*$/, '') + '…');
-
 function whyText(i) {
   const heat = i.heat?.toLocaleString('en-US');
   switch (i.why) {
@@ -233,98 +231,86 @@ function whyText(i) {
   }
 }
 
-export function renderDaily({ date, rows, stats, sig }) {
-  const today = rows.filter((r) => r.date === date);
-  const daily = today.filter((r) => r.since === 'daily');
+/** 段落拼装：`## 标题` + 空行 + 正文，段间一个空行。比逐个 push(x, '') 少一半调用。 */
+const block = (head, body) => `## ${head}\n\n${body.join('\n')}`;
 
-  const lines = [];
-  lines.push(`# GitHub Trending 日报 · ${date}`, '');
-  lines.push(
-    `> 抓取 ${today[0]?.fetched_at ?? '—'} ｜ daily ${daily.length} 条 ｜ weekly ${today.filter((r) => r.since === 'weekly').length} 条 ｜ monthly ${today.filter((r) => r.since === 'monthly').length} 条 ｜ 主题词表 ${TAXONOMY_VERSION}`,
-    '',
-  );
-  if (!sig.hasHistory) lines.push('> ⚠️ 还没有历史基线：本期只有当期信号（热度、相对体量），「变化」类信号从第 2 天开始出现。', '');
-  lines.push('> 口径：daily 是 GitHub 的滚动 24h 榜，`date` 是抓取日，不是自然日统计。', '');
-
-  // 一份日报里同一仓库只出现一次：按段落顺序消费，先到先得
-  const shown = new Set();
-  const visiblePicks = sig.picks.filter((i) => {
+/** 按顺序消费条目，同一仓库只出现一次（先到先得）；无 repo 的条目不过滤。 */
+const dedupe = (shown) => (list) =>
+  list.filter((i) => {
+    if (i.repo == null) return true;
     if (shown.has(i.repo)) return false;
     shown.add(i.repo);
     return true;
   });
-  lines.push('## 今天值得看的', '');
-  if (!visiblePicks.length) {
-    lines.push('- 今日无条目');
-  } else {
-    visiblePicks.forEach((i, n) => {
-      const desc = clip(i.description || '');
-      lines.push(`${n + 1}. **[${i.repo}](${i.url})** — ${whyText(i)}${desc ? `。${desc}` : ''}（${i.language ?? '未知'}）`);
-    });
-  }
-  lines.push('');
 
-  const visibleAnomalies = sig.anomalies.filter((a) => {
-    if (!a.repo) return true;
-    if (shown.has(a.repo)) return false;
-    shown.add(a.repo);
-    return true;
+const ANOMALY_TEXT = {
+  'collection-gap': (a) => `- ⚠️ 距上次有效采集 ${a.days} 天（${a.lastDate}），名次类信号已停用`,
+  'theme-shift': (a) => `- 主题「${themeLabel(a.key)}」占 ${a.share}%，近 14 天均值 ${a.baseline}%（${a.delta > 0 ? '+' : ''}${a.delta}pp）`,
+  'heat-outlier': (a) => `- ${a.repo}：+${a.heat?.toLocaleString('en-US')}，是当日中位数的 ${a.heatRatio} 倍`,
+  'rank-drop': (a) => `- ${a.repo}：名次掉了 ${Math.abs(a.rankDelta)} 位（现第 ${a.rank}）`,
+};
+
+export function renderDaily({ date, rows, stats, sig }) {
+  const today = rows.filter((r) => r.date === date);
+  const daily = today.filter((r) => r.since === 'daily');
+  const countOf = (band) => today.filter((r) => r.since === band).length;
+
+  const head = [
+    `# GitHub Trending 日报 · ${date}`,
+    '',
+    `> 抓取 ${today[0]?.fetched_at ?? '—'} ｜ daily ${daily.length} 条 ｜ weekly ${countOf('weekly')} 条 ｜ monthly ${countOf('monthly')} 条 ｜ 主题词表 ${TAXONOMY_VERSION}`,
+    '',
+  ];
+  if (!sig.hasHistory) head.push('> ⚠️ 还没有历史基线：本期只有当期信号（热度、相对体量），「变化」类信号从第 2 天开始出现。', '');
+  head.push('> 口径：daily 是 GitHub 的滚动 24h 榜，`date` 是抓取日，不是自然日统计。', '');
+
+  const first = dedupe(new Set());
+
+  const picks = first(sig.picks);
+  const pickBody = picks.length
+    ? picks.map((i, n) => {
+        const desc = clip(i.description || '');
+        return `${n + 1}. **[${i.repo}](${i.url})** — ${whyText(i)}${desc ? `。${desc}` : ''}（${i.language ?? '未知'}）`;
+      })
+    : ['- 今日无条目'];
+
+  const anomalies = first(sig.anomalies);
+  const anomalyBody = anomalies.length
+    ? anomalies.map((a) => (ANOMALY_TEXT[a.kind] ?? ANOMALY_TEXT['rank-drop'])(a))
+    : [sig.anomalies.length ? '- 无（重复条目已在上文出现）' : '- 无（没有偏离基线的条目）'];
+
+  const missed = first(sig.missed);
+  const missedBody = missed.map((i) => {
+    const why = i.rareLanguage
+      ? `${i.language} 在近 30 天只占 ${i.langShare}%——小众生态里的高热度`
+      : '排名掩盖了增速';
+    return `- [${i.repo}](${i.url})（第 ${i.rank} 名，${i.language ?? '未知'}）— 单日涨星占自身总量 ${i.heatVsStars ?? '—'}%，${why}`;
   });
-  lines.push('## 反常', '');
-  if (!visibleAnomalies.length) {
-    lines.push(sig.anomalies.length ? '- 无（重复条目已在上文出现）' : '- 无（没有偏离基线的条目）');
-  }
-  for (const a of visibleAnomalies) {
-    if (a.kind === 'collection-gap') {
-      lines.push(`- ⚠️ 距上次有效采集 ${a.days} 天（${a.lastDate}），名次类信号已停用`);
-    } else if (a.kind === 'theme-shift') {
-      lines.push(`- 主题「${themeLabel(a.key)}」占 ${a.share}%，近 14 天均值 ${a.baseline}%（${a.delta > 0 ? '+' : ''}${a.delta}pp）`);
-    } else if (a.kind === 'heat-outlier') {
-      lines.push(`- ${a.repo}：+${a.heat?.toLocaleString('en-US')}，是当日中位数的 ${a.heatRatio} 倍`);
-    } else {
-      lines.push(`- ${a.repo}：名次掉了 ${Math.abs(a.rankDelta)} 位（现第 ${a.rank}）`);
-    }
-  }
-  lines.push('');
 
-  const visibleMissed = [];
-  for (const i of sig.missed) {
-    if (shown.has(i.repo)) continue;
-    shown.add(i.repo);
-    visibleMissed.push(i);
-  }
-  if (visibleMissed.length) {
-    lines.push('## 你可能错过', '');
-    for (const i of visibleMissed) {
-      const why = i.rareLanguage
-        ? `${i.language} 在近 30 天只占 ${i.langShare}%——小众生态里的高热度`
-        : '排名掩盖了增速';
-      lines.push(`- [${i.repo}](${i.url})（第 ${i.rank} 名，${i.language ?? '未知'}）— 单日涨星占自身总量 ${i.heatVsStars ?? '—'}%，${why}`);
-    }
-    lines.push('');
-  }
+  const avoid = first(sig.avoid);
+  const avoidBody = avoid.map((a) => `- ${a.repo}：${a.reason === 'awesome-list' ? '合集/清单类' : '教程/路线图类'}`);
 
-  const visibleAvoid = [];
-  for (const a of sig.avoid) {
-    if (shown.has(a.repo)) continue;
-    shown.add(a.repo);
-    visibleAvoid.push(a);
-  }
-  if (visibleAvoid.length) {
-    lines.push('## 不建议追', '');
-    for (const a of visibleAvoid) {
-      lines.push(`- ${a.repo}：${a.reason === 'awesome-list' ? '合集/清单类' : '教程/路线图类'}`);
-    }
-    lines.push('');
-  }
-
-  lines.push('## 数据', '');
-  lines.push(`- 样本：\`${date}.{daily,weekly,monthly}.jsonl\` 共 ${today.length} 条；当日热度中位数 ${sig.heatMedian ?? '—'}，P95 ${sig.heatP95 ?? '—'}`);
+  const enrichHoles = daily.filter((r) => r.enrich_error).length;
   const otherDay = stats.theme.find((t) => t.key === 'other');
-  lines.push(`- 未分类（other）占比 ${otherDay?.pct ?? 0}%${otherDay && otherDay.pct > 15 ? ' ⚠️ 超过 15%，词表可能跟不上榜单' : ''}`);
-  lines.push('- 信号：首次上榜 / 名次变化 / 热度倍数 / 相对体量增速 / 连续在榜 / 小众语言');
-  lines.push(`- 重算：\`node analyze.mjs --data <dir> --format daily --date ${date} --json\``);
-  return lines.join('\n') + '\n';
+  const dataBody = [
+    `- 样本：\`${date}.{daily,weekly,monthly}.jsonl\` 共 ${today.length} 条；当日热度中位数 ${sig.heatMedian ?? '—'}，P95 ${sig.heatP95 ?? '—'}`,
+    ...(enrichHoles
+      ? [`- ⚠️ 元数据补全失败 ${enrichHoles}/${daily.length} 条（stars_total / created_at / topics 缺失），相对体量、新仓占比与主题结构可能失真；跑 \`bash scripts/repair.sh --data <dir>\` 回补`]
+      : []),
+    `- 未分类（other）占比 ${otherDay?.pct ?? 0}%${otherDay && otherDay.pct > 15 ? ' ⚠️ 超过 15%，词表可能跟不上榜单' : ''}`,
+    '- 信号：首次上榜 / 名次变化 / 热度倍数 / 相对体量增速 / 连续在榜 / 小众语言',
+    `- 重算：\`node analyze.mjs --data <dir> --format daily --date ${date} --json\``,
+  ];
+
+  const parts = [
+    block('今天值得看的', pickBody),
+    block('反常', anomalyBody),
+    missed.length && block('你可能错过', missedBody),
+    avoid.length && block('不建议追', avoidBody),
+    block('数据', dataBody),
+  ].filter(Boolean);
+
+  return `${head.join('\n')}\n${parts.join('\n\n')}\n`;
 }
 
 export function renderPeriodic({ format, end, start, cur, prev, rows, prevRows, history = [], windowLabel }) {
@@ -333,37 +319,25 @@ export function renderPeriodic({ format, end, start, cur, prev, rows, prevRows, 
     format === 'monthly'
       ? `GitHub 趋势月报 · ${end.slice(0, 7)}${coverage.pct < 50 ? '（数据不足，仅快照）' : ''}`
       : `GitHub 趋势周报 · ${isoWeek(end)}`;
-  const lines = [];
-  lines.push(`# ${title}`, '');
-  lines.push(
+
+  const head = [
+    `# ${title}`,
+    '',
     `> 窗口 ${start} ~ ${end} ｜ 数据覆盖 ${coverage.coveredDays}/${coverage.windowDays} 天（${coverage.pct}%）｜ 样本 ${cur.n} 条（${cur.repos} 个仓库 / ${cur.dates} 天）｜ 主题词表 ${TAXONOMY_VERSION}`,
     '',
-  );
-  if (cur.dates < 3) lines.push(`> ⚠️ 窗口内只有 ${cur.dates} 天样本，趋势结论不可用，本报告只作当期快照。`, '');
-  else if (coverage.pct < 50) lines.push(`> ⚠️ 数据覆盖不足（${coverage.pct}%），趋势结论不可用，本报告只作当期快照。`, '');
+  ];
+  if (cur.dates < 3) head.push(`> ⚠️ 窗口内只有 ${cur.dates} 天样本，趋势结论不可用，本报告只作当期快照。`, '');
+  else if (coverage.pct < 50) head.push(`> ⚠️ 数据覆盖不足（${coverage.pct}%），趋势结论不可用，本报告只作当期快照。`, '');
   const versions = taxonomyVersions(rows);
-  if (versions.length > 1) lines.push(`> ⚠️ 窗口内混用了主题词表 ${versions.join(' / ')}，份额与环比不可比。`, '');
+  if (versions.length > 1) head.push(`> ⚠️ 窗口内混用了主题词表 ${versions.join(' / ')}，份额与环比不可比。`, '');
 
   // 时间序列口径统一用 daily 档；weekly/monthly 档只用于 crossBand（computeStats 内）和证据留存
-  const dailyRows = rows.filter((r) => r.since === 'daily');
-  const dailyPrevRows = prevRows.filter((r) => r.since === 'daily');
-  const dailyHistory = history.filter((r) => r.since === 'daily');
-  const ws = weeklySignals({ rows: dailyRows, prevRows: dailyPrevRows, history: dailyHistory });
+  const onlyDaily = (list) => list.filter((r) => r.since === 'daily');
+  const ws = weeklySignals({ rows: onlyDaily(rows), prevRows: onlyDaily(prevRows), history: onlyDaily(history) });
   // 上期少于 20 条或不足 2 天时，百分比对比没有统计意义
   const comparable = Boolean(prev && prev.n >= 20 && prev.dates >= 2);
 
-  lines.push('## 三条结论', '');
-  conclusions(cur, prev, ws, comparable).forEach((c, i) => lines.push(`${i + 1}. ${c}`));
-  lines.push('');
-
-  lines.push('## 主题份额', '');
-  lines.push(themeTable(cur, comparable ? prev : null), '');
-
-  lines.push('## 语言', '');
-  lines.push(langTable(cur), '');
-
-  lines.push('## 生命周期', '');
-  lines.push(
+  const lifeBody = [
     table(
       ['指标', '本期', '上期'],
       [
@@ -374,39 +348,84 @@ export function renderPeriodic({ format, end, start, cur, prev, rows, prevRows, 
         ['平均上榜次数', (cur.n / Math.max(1, cur.repos)).toFixed(1), prev ? (prev.n / Math.max(1, prev.repos)).toFixed(1) : '—'],
       ],
     ),
-    '',
-  );
+  ];
 
-  lines.push('## 新面孔与退潮', '');
+  const fadedLines = (list) => list.slice(0, 5).map((n) => `- 退潮：${n.repo}（上期在榜 ${n.days} 天）`);
+  let churnBody;
   if (!prev) {
-    lines.push('- 无上期基线：先跑满一周，才谈得上新陈代谢。');
+    churnBody = ['- 无上期基线：先跑满一周，才谈得上新陈代谢。'];
   } else if (!ws.hasHistory) {
-    lines.push('- 还没有更早的档案，无法判定谁是新面孔；本周只列退潮。');
-    for (const n of ws.faded.slice(0, 5)) lines.push(`- 退潮：${n.repo}（上期在榜 ${n.days} 天）`);
+    churnBody = ['- 还没有更早的档案，无法判定谁是新面孔；本周只列退潮。', ...fadedLines(ws.faded)];
   } else {
-    lines.push(`- 新上榜 ${ws.newcomerCount} 个，其中 ${ws.stayed} 个撑过 3 天（存活率 ${fmtPct(ws.survivalRate)}）`);
-    for (const n of ws.newcomers.slice(0, 5)) lines.push(`- 新面孔：${n.repo}（${n.days} 天，${n.language ?? '未知'}）`);
-    for (const n of ws.faded.slice(0, 5)) lines.push(`- 退潮：${n.repo}（上期在榜 ${n.days} 天）`);
-  }
-  lines.push('');
-
-  lines.push('## 项目地图（按主题 Top3）', '');
-  for (const { cat, items } of projectMap(rows, 3)) {
-    lines.push(`### ${themeLabel(cat)}`, '');
-    for (const r of items) lines.push(fmtRepo(r));
-    lines.push('');
+    churnBody = [
+      `- 新上榜 ${ws.newcomerCount} 个，其中 ${ws.stayed} 个撑过 3 天（存活率 ${fmtPct(ws.survivalRate)}）`,
+      ...ws.newcomers.slice(0, 5).map((n) => `- 新面孔：${n.repo}（${n.days} 天，${n.language ?? '未知'}）`),
+      ...fadedLines(ws.faded),
+    ];
   }
 
-  lines.push('## 口径', '');
-  lines.push(`- 样本：daily 档 ${cur.n} 条（${cur.repos} 个仓库 / ${cur.dates} 天）；三档合计 ${rows.length} 条`);
-  lines.push(`- 份额按 daily 档计算；跨档重合数统计同日出现在 ≥2 档的仓库`);
+  const mapBody = projectMap(rows, 3)
+    .map(({ cat, items }) => `### ${themeLabel(cat)}\n\n${items.map(fmtRepo).join('\n')}`)
+    .join('\n\n');
+
+  const periodicHoles = rows.filter((r) => r.since === 'daily' && r.enrich_error).length;
   const windowFlag = windowLabel ?? (format === 'monthly' ? '30d' : '7d');
   const recomputeDate = windowLabel === 'last-week' || windowLabel === 'last-month' ? ` --date ${end}` : '';
-  lines.push(`- 重算：\`node analyze.mjs --data <dir> --window ${windowFlag}${recomputeDate} --format ${format} --json\``);
   const other = cur.theme.find((t) => t.key === 'other');
-  lines.push(`- 未分类（other）占比 ${other?.pct ?? 0}%${other && other.pct > 15 ? ' ⚠️ 超过 15%，词表可能跟不上榜单，考虑加类并升版本' : ''}`);
-  if (!prev) lines.push('- ⚠️ 本报告无上期基线，环比列不可用');
-  return lines.join('\n') + '\n';
+  const calBody = [
+    `- 样本：daily 档 ${cur.n} 条（${cur.repos} 个仓库 / ${cur.dates} 天）；三档合计 ${rows.length} 条`,
+    '- 份额按 daily 档计算；跨档重合数统计同日出现在 ≥2 档的仓库',
+    ...(periodicHoles
+      ? [`- ⚠️ 元数据补全失败 ${periodicHoles}/${cur.n} 条（stars_total / created_at / topics 缺失），新仓占比与主题结构可能失真；跑 \`bash scripts/repair.sh --data <dir>\` 回补`]
+      : []),
+    `- 重算：\`node analyze.mjs --data <dir> --window ${windowFlag}${recomputeDate} --format ${format} --json\``,
+    `- 未分类（other）占比 ${other?.pct ?? 0}%${other && other.pct > 15 ? ' ⚠️ 超过 15%，词表可能跟不上榜单，考虑加类并升版本' : ''}`,
+    ...(prev ? [] : ['- ⚠️ 本报告无上期基线，环比列不可用']),
+  ];
+
+  const parts = [
+    block('三条结论', conclusions(cur, prev, ws, comparable).map((c, i) => `${i + 1}. ${c}`)),
+    block('主题份额', [themeTable(cur, comparable ? prev : null)]),
+    block('语言', [langTable(cur)]),
+    block('生命周期', lifeBody),
+    block('新面孔与退潮', churnBody),
+    block('项目地图（按主题 Top3）', [mapBody]),
+    block('口径', calBody),
+  ];
+
+  return `${head.join('\n')}\n${parts.join('\n\n')}\n`;
+}
+
+/** `--json` 只输出指标，不写报告：字段在这里挑，避免和渲染逻辑缠在一起。 */
+export function jsonView({ args, period, cur, prev, sig, lastDate, actualEnd, out, wrote }) {
+  const coverage = args.format === 'daily' ? null : windowCoverage(period.start, period.end, cur.dates);
+  return {
+    format: args.format,
+    window: {
+      start: period.start,
+      end: period.end,
+      days: period.days,
+      mode: args.window,
+      dataThrough: actualEnd < lastDate ? actualEnd : lastDate,
+      coverage,
+    },
+    current: { ...cur, theme: cur.theme, language: cur.language },
+    signals: sig
+      ? {
+          hasHistory: sig.hasHistory,
+          historyDays: sig.historyDays,
+          heatMedian: sig.heatMedian,
+          picks: sig.picks.map((p) => ({ repo: p.repo, why: p.why })),
+          anomalies: sig.anomalies,
+          missed: sig.missed.map((m) => ({ repo: m.repo, rank: m.rank, heatVsStars: m.heatVsStars })),
+          avoid: sig.avoid,
+          themeDelta: sig.themeDelta,
+        }
+      : null,
+    previous: prev ? { newRatio: prev.newRatio, noisePct: prev.noisePct, persistMedian: prev.persistMedian, crossBand: prev.crossBand } : null,
+    out: wrote ? out : null,
+    wrote,
+  };
 }
 
 export function run(args) {
@@ -421,7 +440,8 @@ export function run(args) {
   if (!snaps.length) throw new Error(`没有找到快照：${path.join(root, 'data')}`);
 
   const lastDate = snaps[snaps.length - 1].date;
-  const actualEnd = args.date && args.date < lastDate ? args.date : lastDate;
+  // 终点是「今天」，不是「档案最新那天」：后者会把「今天没采到」静默变成「重出昨天的报告」并覆盖它
+  const actualEnd = args.date ?? localDate();
   const period = resolveWindow(args.window, actualEnd, snaps[0].date);
 
   const rows = readRange(root, { from: period.start, to: period.end });
@@ -452,7 +472,6 @@ export function run(args) {
     report = renderDaily({ date: actualEnd, rows, stats: cur, sig });
     name = `${actualEnd}-daily.md`;
   } else {
-    const preWindowHistory = readRange(root, { to: addDays(period.start, -1) });
     report = renderPeriodic({
       format: args.format,
       end: period.end,
@@ -461,7 +480,7 @@ export function run(args) {
       prev,
       rows,
       prevRows,
-      history: preWindowHistory,
+      history: readRange(root, { to: addDays(period.start, -1) }),
       windowLabel: args.window,
     });
     name = args.format === 'monthly' ? `${period.end.slice(0, 7)}-monthly.md` : `${isoWeek(period.end)}-weekly.md`;
@@ -477,33 +496,7 @@ export function run(args) {
   }
 
   if (args.json) {
-    const coverage = args.format === 'daily' ? null : windowCoverage(period.start, period.end, cur.dates);
-    console.log(
-      JSON.stringify(
-        {
-          format: args.format,
-          window: { start: period.start, end: period.end, days: period.days, mode: args.window, dataThrough: actualEnd, coverage },
-          current: { ...cur, theme: cur.theme, language: cur.language },
-          signals: sig
-            ? {
-                hasHistory: sig.hasHistory,
-                historyDays: sig.historyDays,
-                heatMedian: sig.heatMedian,
-                picks: sig.picks.map((p) => ({ repo: p.repo, why: p.why })),
-                anomalies: sig.anomalies,
-                missed: sig.missed.map((m) => ({ repo: m.repo, rank: m.rank, heatVsStars: m.heatVsStars })),
-                avoid: sig.avoid,
-                themeDelta: sig.themeDelta,
-              }
-            : null,
-          previous: prev ? { newRatio: prev.newRatio, noisePct: prev.noisePct, persistMedian: prev.persistMedian, crossBand: prev.crossBand } : null,
-          out: wrote ? out : null,
-          wrote,
-        },
-        null,
-        2,
-      ),
-    );
+    console.log(JSON.stringify(jsonView({ args, period, cur, prev, sig, lastDate, actualEnd, out, wrote }), null, 2));
   } else {
     console.log(`wrote ${out}`);
     console.log(`samples ${cur.n} repos ${cur.repos} dates ${cur.dates}${prev ? ' (prev baseline yes)' : ' (no prev baseline)'}`);
