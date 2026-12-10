@@ -1,0 +1,61 @@
+{
+  "lastChangelogVersion": "1.9.0",
+  "defaultProvider": "openai-codex",
+  "defaultModel": "gpt-6.2-sol",
+  "defaultThinkingLevel": "medium",
+  "modelThinkingLevels": {
+    "deepseek/deepseek-flash": "high",
+    "wb/deepseek-v4.1-flash": "max",
+    "openai-codex/gpt-6.2-sol": "medium",
+    "openai-codex/gpt-6.1-sol": "medium",
+    "openai-codex/gpt-6.2-astra": "high"
+  },
+  "packages": [
+    "npm:pi-memory",
+    "npm:pi-mcp-adapter",
+    "npm:pi-subagents",
+    "npm:@narumitw/pi-btw",
+    "npm:pi-lens",
+    "npm:pi-web-access",
+    "npm:@gotgenes/pi-permission-system",
+    "npm:@juicesharp/rpiv-todo",
+    "npm:@juicesharp/rpiv-ask-user-question",
+    "npm:pi-powerline-footer",
+    "npm:cc-safety-net",
+    "npm:pi-context-view",
+    "npm:pi-simplify",
+    "npm:pi-cache-optimizer",
+    "npm:@narumitw/pi-usage"
+  ],
+  "extensions": [
+    "-builtin:mcp"
+  ],
+  "extensionChangelogVersions": {
+    "{\"source\":\"npm:pi-memory\",\"scope\":\"user\"}": "0.4.2",
+    "{\"source\":\"npm:pi-mcp-adapter\",\"scope\":\"user\"}": "7.0.1",
+    "{\"source\":\"npm:pi-subagents\",\"scope\":\"user\"}": "0.90.0",
+    "{\"source\":\"git:http://github.com/tmustier/pi-extensions\",\"scope\":\"user\"}": "0.1.75",
+    "{\"source\":\"npm:pi-lens\",\"scope\":\"user\"}": "4.6.0",
+    "{\"source\":\"npm:pi-web-access\",\"scope\":\"user\"}": "0.48.0",
+    "{\"source\":\"npm:@gotgenes/pi-permission-system\",\"scope\":\"user\"}": "48.0.0",
+    "{\"source\":\"npm:@narumitw/pi-plan-mode\",\"scope\":\"user\"}": "0.60.3",
+    "{\"source\":\"npm:@narumitw/pi-btw\",\"scope\":\"user\"}": "0.67.0",
+    "{\"source\":\"npm:@narumitw/pi-file-context\",\"scope\":\"user\"}": "0.54.6",
+    "{\"source\":\"npm:@narumitw/pi-statusline\",\"scope\":\"user\"}": "0.51.1",
+    "{\"source\":\"npm:pi-powerline-footer\",\"scope\":\"user\"}": "0.22.0",
+    "{\"source\":\"npm:pi-context-view\",\"scope\":\"user\"}": "0.9.1",
+    "{\"source\":\"npm:pi-cache-optimizer\",\"scope\":\"user\"}": "2.10.12",
+    "{\"source\":\"npm:@narumitw/pi-usage\",\"scope\":\"user\"}": "0.71.1"
+  },
+  "subagents": {
+    "agentOverrides": {
+       "scout":            { "model": "deepseek/deepseek-flash", "thinking": "low" },
+       "researcher":       { "model": "deepseek/deepseek-flash", "thinking": "medium" },
+       "worker":           { "model": "openai-codex/gpt-6.2-sol", "thinking": "medium" },
+       "reviewer":         { "model": "openai-codex/gpt-6.2-sol", "thinking": "high" },
+       "evidence-auditor": { "model": "openai-codex/gpt-6.2-sol", "thinking": "medium" },
+       "oracle":           { "model": "openai-codex/gpt-6.2-sol", "thinking": "high" },
+       "delegate":         { "model": "inherit" }
+    }
+  }
+}

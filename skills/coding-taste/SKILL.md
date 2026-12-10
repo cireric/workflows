@@ -47,9 +47,13 @@ lines are not automatically better. A good review may recommend **no change**.
 3. **Find leverage, not smells.** Apply the lenses below selectively. A finding
    needs a real maintenance, comprehension, or change-cost consequence;
    matching a heuristic is not evidence by itself.
-4. **Compare alternatives.** For each candidate, compare the smallest viable
-   improvement with **leaving the code unchanged**. Check semantic equivalence,
-   public API compatibility, performance constraints, and migration cost.
+4. **Compare alternatives.** On a diff, use the pre-change code to determine
+   whether the diff introduced or worsened a cost. Compare the smallest viable
+   alternative with keeping the patch as written, not with dropping the change.
+   When reviewing existing code, compare with leaving it unchanged. Require any
+   alternative to meet the same requirements. Check semantic equivalence where
+   behavior should stay the same, public API compatibility, performance
+   constraints, and migration cost.
 5. **Report selectively.** Prefer the 1–5 highest-impact, well-supported
    findings. Stop when additional inspection is unlikely to change the answer.
    If no worthwhile change is supported, say so and explain what works.
@@ -111,6 +115,11 @@ consequence a fact. If crucial evidence is unavailable, state the limit.
   DRY compliance, or personal elegance.
 - Prefer simple, explicit, locally consistent code, **unless** proven domain,
   compatibility, or performance constraints justify more machinery.
+- When a change adds a dependency, architectural layer, or public interface,
+  compare it with reusing existing code, data structures, or interfaces. State
+  the concrete benefit for a current requirement and weigh it against the added
+  maintenance and verification cost. Check that reuse preserves the existing
+  contract without forcing callers into awkward workarounds.
 - Recommend removal only after identifying what purpose the code serves and
   whether current callers or external inputs still require it.
 - Recommend an extraction only when it improves meaning, responsibility,
@@ -130,7 +139,7 @@ it is proportionate; the highest-leverage improvement, if any.
 
 **Findings** (0–5, most important first):
 
-- `major | minor` — verified source anchor (see Evidence gate) — concise title
+- `blocker | major | minor` — verified source anchor (see Evidence gate) — concise title
   - **Evidence:** what the source shows and the specific cost; label inferences.
   - **Direction:** smallest reasonable improvement; include a trade-off or
     reason to keep the current design.

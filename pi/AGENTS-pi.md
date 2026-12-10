@@ -4,6 +4,11 @@
 
 通用规则以 `~/.agents/AGENTS.md` 为准；若当前上下文未包含其内容，先读它。项目 AGENTS 可覆盖。
 
+## 自主推进与交付
+
+- **低风险细节自行决定。** 在已授权范围内，对可逆且不改变核心需求的实现细节，沿用项目惯例，直接推进，并说明影响结果的假设。若不同解释会改变交付结果，或缺少继续所需的权限、信息或确认，再提出具体问题。现有安全与确认规则照常适用。
+- **按用户要求的交付物收尾。** 用户要求实施时，做到可交付并按验收标准验证；有阻塞就说明未完成项、原因和已取得的证据。用户只要求分析、方案或评审时，以该产物为交付，不擅自实施。
+
 ## 回复格式
 
 默认在终端完整作答；表格、列表或篇幅长都不单独触发 HTML。仅当用户明确要求 HTML，或复杂流程、依赖、状态变化确实需要图示且终端简图不够清楚时，才调用 `answer-me-with-html`。用户明确要求终端或纯文本时，不生成 HTML。
@@ -12,7 +17,7 @@
 
 先本地后外部；项目 AGENTS 可覆盖本节，细节加载 skill `tool-routing`。
 
-- 本仓库：单文件用 pi-lens `module_report` / `read_symbol`；跨文件流程、调用链、影响面用 `codegraph explore "<query>" -p <项目根>`（输出即 read，勿重复打开）；无索引或只需字面检索用 `rg`。
+- 跨文件追踪请求或事件流、确认调用方、评估共享接口影响面：先对目标项目运行一次 `codegraph explore "<query>" -p <项目根>`（输出即 read，勿重复打开），再按需用 `rg` 补漏。索引不可用或结果偏题时，回退到 `rg`。仅看单文件结构用 pi-lens `module_report` / `read_symbol`；仅查字面量直接用 `rg`。
 - 外部知识：库/框架写法用 `context7_query-docs`，别人真实代码用 `grep_searchGitHub`，公开仓库实现用 `mcp__deepwiki`，其余 `web_search` / `fetch_content`。
 - GitHub 与网页：`gh` 管 PR/issue/release，`playwright-cli` 管浏览器；写操作与 `eval`/`upload`/`cookie-*` 先确认；`lsp_navigation` 等情境工具先调 `pi_lens_activate_tools`。
 
