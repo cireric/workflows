@@ -29,6 +29,41 @@ test("two automatic rounds, then force draft without leaking unselected sources"
   assert.deepEqual(requests[2].events, [{ kind: "answer", question: "谁？", answer: "甲" }, { kind: "answer", question: "日期？", answer: null }]);
 });
 
+test("version comparison does not consume undo or change the current draft", async () => {
+  const { session, requests } = setup(draft("原稿", ["日期？"]));
+  await session.generate({}, signal);
+  const first = session.markdown;
+  session.editBody("修改后");
+  assert.equal(session.previousMarkdown, first);
+  assert.equal(session.draft?.body, "修改后");
+  assert.equal(session.undo(), true);
+  assert.equal(session.previousMarkdown, undefined);
+  assert.equal(requests.length, 1);
+});
+
+test("restart retains selected sources only and resets rounds, decisions and undo", async () => {
+  const { session, requests } = setup(ask("谁？"), ask("日期？"), draft("旧稿"), draft("新稿"));
+  session.sources.push({ name: "a.md", text: "一\n二" });
+  await session.generate({}, signal);
+  await session.generate({ answers: ["甲"] }, signal);
+  await session.generate({ answers: [null] }, signal);
+  session.editBody("手动版");
+  session.copied = true;
+  session.restart("公开公告");
+  assert.equal(session.draft, undefined);
+  assert.equal(session.copied, false);
+  assert.equal(session.undo(), false);
+  assert.equal(requests.length, 3);
+  const size = session.contextChars;
+  await session.generate({}, signal);
+  assert.equal(size, JSON.stringify(requests[3]).length);
+  assert.deepEqual(requests[3].events, []);
+  assert.equal(requests[3].draftOnly, false);
+  assert.equal(requests[3].previous, undefined);
+  assert.equal(requests[3].idea, "公开公告");
+  assert.equal(requests[3].sources[0].text, "一\n二");
+});
+
 test("undo restores draft, pending items, copied status and event boundary exactly once", async () => {
   const { session, requests } = setup(draft("原稿", ["谁？"]), draft("第二版"), draft("第三版"));
   await session.generate({ force: true }, signal);

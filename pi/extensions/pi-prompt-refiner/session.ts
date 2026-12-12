@@ -6,6 +6,10 @@ export type Step = { answers?: (string | null)[]; revision?: string; manual?: bo
 type Decide = (request: Request, signal: AbortSignal) => Promise<Decision>;
 type State = { events: UserEvent[]; rounds: number; draft?: Draft; markdown: string; copied: boolean; userEdited?: boolean };
 
+function initialState(): State {
+  return { events: [], rounds: 0, markdown: "", copied: false };
+}
+
 // Compact only after a successful draft. Free-form revisions and different answers may be additive.
 function compact(events: UserEvent[]): UserEvent[] {
   const latest = new Map<string, string | null>();
@@ -23,7 +27,7 @@ export class RefinerSession {
   questions: Question[] = [];
   focusQuestion?: string;
   #decide: Decide;
-  #state: State = { events: [], rounds: 0, markdown: "", copied: false };
+  #state = initialState();
   #undo?: State;
   #staged?: { events: UserEvent[]; rounds: number };
   #active?: AbortSignal;
@@ -36,6 +40,16 @@ export class RefinerSession {
   get copied() { return this.#state.copied; }
   set copied(value: boolean) { this.#state.copied = value; }
   get canUndo() { return !!this.#undo; }
+  get previousMarkdown() { return this.#undo?.markdown; }
+  get contextChars() { return JSON.stringify(this.#request({})).length; }
+
+  restart(idea: string) {
+    if (this.#active && !this.#active.aborted) throw new Error("请先取消当前请求。");
+    this.idea = idea;
+    this.#state = initialState();
+    this.#undo = undefined;
+    this.cancelQuestions();
+  }
 
   #request(step: Step): Request {
     const { events, rounds } = this.#staged ?? this.#state;
@@ -57,7 +71,7 @@ export class RefinerSession {
   }
 
   #updateBudget() {
-    this.nearLimit = JSON.stringify(this.#request({})).length >= MAX_PAYLOAD * 0.8;
+    this.nearLimit = this.contextChars >= MAX_PAYLOAD * 0.8;
   }
 
   cancelQuestions() {

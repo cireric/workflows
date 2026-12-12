@@ -30,4 +30,19 @@
 
 - [使用指南](GUIDE.md)：快捷键、资料导入、补答、修订和撤销。
 - [质量评估](EVAL.md)：使用真实模型检查生成效果。
-- 离线行为测试：在本目录使用支持直接运行 TypeScript 的 Node.js 执行 `node --test workflow.test.ts session.test.ts`。
+
+## 开发与验证
+
+`index.ts` 注册命令，`overlay.ts` 协调浮窗交互与请求生命周期。页面内容见 `views.ts`，终端布局和滚动见 `viewport.ts`。`sources.ts` 读取资料，`session.ts` 管理会话，`workflow.ts` 定义生成规则与模型协议。
+
+在本目录执行离线测试（使用支持直接运行 TypeScript 和 `node:module` 同步加载钩子的 Node.js，已验证 Node 26）：
+
+```sh
+node --test workflow.test.ts session.test.ts sources.test.ts
+```
+
+浮窗回归测试使用实际 Pi Editor，模拟模型和剪贴板。如果 Node 无法直接解析 `@earendil-works/pi-tui`，将 `PI_TUI_ENTRY` 指向本机安装的 `pi-tui` 入口：
+
+```sh
+PI_TUI_ENTRY=/path/to/node_modules/@earendil-works/pi-tui/dist/index.js node --test overlay.test.mjs
+```
