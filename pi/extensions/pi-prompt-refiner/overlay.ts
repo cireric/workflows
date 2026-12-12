@@ -268,6 +268,7 @@ export class PromptOverlay {
     const { ui } = this.ctx;
     try {
       if (ui.getEditorText() !== "") return this.say("主输入框已有内容，请用 F6 复制。");
+      if (this.session.markdown.includes("\t")) return this.say("含 Tab，请用 F6 复制原文，避免制表符被转为空格。");
       ui.setEditorText(this.session.markdown);
       if (ui.getEditorText() !== this.session.markdown) return this.say("未能确认填入结果，请检查主输入框。");
     } catch { return this.say("主输入框不可用，请用 F6 复制。"); }

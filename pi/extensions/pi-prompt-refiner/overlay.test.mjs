@@ -17,7 +17,7 @@ test('Pi overlay: navigation, revisions, restart, cancellation and handoff', asy
     return next(name, context);
   } });
   t.after(() => hooks.deregister());
-  const { visibleWidth } = await import('@earendil-works/pi-tui');
+  const { Editor, visibleWidth } = await import('@earendil-works/pi-tui');
   const clipboard = await import('@earendil-works/pi-coding-agent');
   const { default: register } = await import('./index.ts');
   const hash = createHash('sha256');
@@ -25,13 +25,15 @@ test('Pi overlay: navigation, revisions, restart, cancellation and handoff', asy
   const outputs = [{ kind: 'questions', questions: [{ text: '谁？', options: [] }, { text: '时间？', options: ['明天','后天'] }] },
     draft('FIRST'), draft('SECOND')];
   const requests = [];
-  let component, handler, signal, closed = 0, main = 'existing', renders = 0;
+  let component, handler, signal, closed = 0, renders = 0;
   const tui = { terminal: { rows: 30 }, requestRender() { renders++; } };
+  const main = new Editor(tui, { borderColor: text => text, selectList: {} });
+  main.setText('existing');
   register({ registerCommand(name, command) { assert.equal(name, 'prompt-refiner'); handler = command.handler; } });
   const open = () => handler('', {
     mode: 'tui', isIdle: () => true, cwd: process.cwd(), model: { id: 'local', provider: 'mock', maxTokens: 6000 },
     sessionManager: { getBranch: () => ['a','b','c'].map(content => ({ type: 'message', message: { role: 'user', content } })) },
-    ui: { getEditorText: () => main, setEditorText(text) { main = text; }, custom(build) {
+    ui: { getEditorText: () => main.getExpandedText(), setEditorText(text) { main.setText(text); }, custom(build) {
       component = build(tui, { fg: (_, s) => s }, {}, () => closed++);
       component.focused = true;
     } },
@@ -113,16 +115,28 @@ test('Pi overlay: navigation, revisions, restart, cancellation and handoff', asy
     assert.match(view(width), /行1🚀/);
   }
   await send(f7);
-  assert.equal(main, 'existing');
+  assert.equal(main.getExpandedText(), 'existing');
   assert.equal(closed, 0);
-  main = '';
+  main.setText('');
   await send(f7);
-  assert.equal(main, body);
+  assert.equal(main.getExpandedText(), body);
   assert.equal(closed, 1);
   const after = renders;
   t.mock.timers.tick(125000);
   assert.equal(renders, after);
-  t.diagnostic(`Frames and requests: ${hash.update(JSON.stringify(requests)).digest('hex')}`);
+  t.diagnostic(`Frames and requests: ${hash.copy().update(JSON.stringify(requests)).digest('hex')}`);
+  component.dispose();
+
+  await open();
+  const tabbed = 'build:\n\tnpm run build';
+  outputs.push(draft(tabbed));
+  main.setText('');
+  await send('X', enter, f7);
+  assert.equal(main.getExpandedText(), '');
+  assert.equal(closed, 1);
+  assert.match(view(), /Tab.*F6/);
+  await send(f6);
+  assert.equal(clipboard.copied, tabbed);
   component.dispose();
 
   await open();

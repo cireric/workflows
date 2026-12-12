@@ -43,8 +43,10 @@ export class RefinerSession {
   get previousMarkdown() { return this.#undo?.markdown; }
   get contextChars() { return JSON.stringify(this.#request({})).length; }
 
+  get #busy() { return this.#active?.aborted === false; }
+
   restart(idea: string) {
-    if (this.#active && !this.#active.aborted) throw new Error("请先取消当前请求。");
+    if (this.#busy) throw new Error("请先取消当前请求。");
     this.idea = idea;
     this.#state = initialState();
     this.#undo = undefined;
@@ -89,7 +91,7 @@ export class RefinerSession {
 
   editBody(input: string): boolean {
     const draft = this.draft;
-    if (!draft || this.#active || this.#staged) throw new Error("当前不能编辑正文。");
+    if (!draft || this.#busy || this.#staged) throw new Error("当前不能编辑正文。");
     const body = plain(input).trim();
     if (!body || body.length > MAX_BODY) throw new Error(`正文须为 1–${MAX_BODY} 字符。`);
     if (body === draft.body) return false;
@@ -98,7 +100,7 @@ export class RefinerSession {
   }
 
   undo(): boolean {
-    if (!this.#undo || this.#active) return false;
+    if (!this.#undo || this.#busy) return false;
     this.#state = this.#undo;
     this.#undo = undefined;
     this.cancelQuestions();
@@ -107,7 +109,7 @@ export class RefinerSession {
 
   async generate(step: Step, signal: AbortSignal): Promise<void> {
     signal.throwIfAborted();
-    if (this.#active && !this.#active.aborted) throw new Error("请求仍在处理中。");
+    if (this.#busy) throw new Error("请求仍在处理中。");
     const request = this.#request(step);
     this.#active = signal;
     try {

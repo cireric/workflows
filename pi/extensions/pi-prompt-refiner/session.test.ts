@@ -110,6 +110,26 @@ test("failure and a late cancelled result do not overwrite the committed draft o
   assert.equal(session.undo(), false);
 });
 
+for (const action of ["edit", "undo"]) {
+  test(`${action} works immediately after abort, before the late reply settles`, async () => {
+    const late = Promise.withResolvers<Decision>();
+    const controller = new AbortController();
+    const session = new RefinerSession(async request => request.previous ? late.promise : draft("原稿"));
+    await session.generate({}, signal);
+    session.editBody("第二版");
+    const pending = session.generate({ revision: "重写" }, controller.signal);
+    assert.throws(() => session.editBody("不应保存"), /不能编辑/);
+    assert.equal(session.undo(), false);
+    controller.abort();
+    assert.equal(action === "edit" ? session.editBody("新稿") : session.undo(), true);
+    const expected = action === "edit" ? "新稿" : "原稿";
+    assert.equal(session.markdown, expected);
+    late.resolve(draft("迟到"));
+    await assert.rejects(pending, { name: "AbortError" });
+    assert.equal(session.markdown, expected);
+  });
+}
+
 test("local edits preserve blockers and attachments, without an extra request", async () => {
   const { session, requests } = setup({ kind: "draft", draft: { body: "原稿", pending: ["日期？"], attachments: ["a.md"], suggestions: [] } }, draft("新稿"));
   await session.generate({}, signal);
