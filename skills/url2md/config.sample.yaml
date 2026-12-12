@@ -1,0 +1,33 @@
+# url2md 配置模板：复制为 config.yaml 后按需修改（config.yaml 不入库）。
+# 字段缺省值与校验以 src/config/schema.ts 为准；新增配置项先加到这里。
+output_dir: "output"
+
+# Images (experimental; remote URLs are kept by default)
+download_images: false
+images_dir: null              # null = <output_dir>/images/
+image_download_timeout: 30    # Per-image timeout (seconds)
+
+# Rate limiting
+delay: 2.0                    # Base delay between requests (seconds)
+delay_jitter: 3.0             # Max random jitter added to delay (seconds)
+
+# Browser
+headless: true
+user_agent: null              # null = default User-Agent string
+browser_channel: "chrome"     # "chrome" (system Chrome) or "chromium" (Playwright bundled)
+viewport_width: 1920
+viewport_height: 1080
+locale: "zh-CN"
+timezone: "Asia/Shanghai"
+cookies_file: null            # Path to cookies JSON (null = no cookies)
+
+# List crawl
+limit: null                   # Max articles per list page (null = all)
+
+# Scroll
+scroll_step_delay: 0.3        # Delay between scroll steps (seconds)
+scroll_settle_delay: 0.5      # Wait after all scrolling completes (seconds)
+max_scroll_no_change: 3       # Stop scrolling after N consecutive scrolls with no new content
+
+# Extraction
+tail_scan_lines: 30           # Lines from end to scan for noise markers

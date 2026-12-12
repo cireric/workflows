@@ -1,0 +1,31 @@
+{
+  "name": "url2md-skill",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=23.6"
+  },
+  "scripts": {
+    "check": "tsc --noEmit",
+    "test": "node --test --test-concurrency=1 test/*.test.ts",
+    "test:live": "URL2MD_LIVE=1 node --test --test-concurrency=1 test/live.test.ts",
+    "url2md": "node src/cli.ts"
+  },
+  "dependencies": {
+    "@joplin/turndown-plugin-gfm": "^1.0.71",
+    "@mixmark-io/domino": "2.3.0",
+    "playwright-core": "^1.65.2",
+    "turndown": "^7.2.5",
+    "yaml": "^2.9.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/turndown": "^5.0.6",
+    "typescript": "^7.0.2"
+  },
+  "bin": {
+    "url2md": "bin/url2md"
+  }
+}
