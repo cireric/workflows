@@ -129,6 +129,44 @@ test('rejects article previews and flags incomplete tweets with mixed media', { 
   }
 })
 
+test('extracts posts rendered with div-only text containers', { skip }, async () => {
+  const browser = await offlineBrowser()
+  try {
+    const page = await browser.newPage()
+    await page.setContent(`
+      <article>
+        <div class="@container/post flex flex-col gap-2">
+          <div class="flex flex-col gap-3">
+            <div class="flex gap-2">
+              <div data-post-avatar="true"><img src="https://offline.test/profile_images/a.jpg"></div>
+              <div class="flex min-w-0 flex-1 flex-col">
+                <div class="flex flex-col items-start"><div>Alice</div><div>@alice</div></div>
+              </div>
+            </div>
+            <div class="flex items-center gap-1"><button><span>显示翻译</span></button></div>
+            <div class="text-lead whitespace-pre-wrap" dir="auto" lang="en"><span>First line.</span><span> Second line.</span></div>
+            <div class="text-secondary"><span>8:37 · 2026年12月7日</span><span>·</span><span>1.2万</span><span>浏览</span></div>
+          </div>
+          <div class="mt-3"><div class="flex">
+            <div data-engagement-action="reply"><button>1715</button></div>
+            <div data-engagement-action="like"><button>5.7万</button></div>
+          </div></div>
+        </div>
+        <a href="/alice/status/${STATUS_ID}"><time datetime="2026-12-07T05:29:58.000Z">now</time></a>
+      </article>`)
+    const dom = await extractXDom(page, STATUS_ID)
+    assert.ok(dom)
+    assert.equal(dom.blocks.length, 1)
+    assert.equal(dom.blocks[0]?.kind, 'paragraph')
+    if (dom.blocks[0]?.kind !== 'paragraph') return
+    assert.match(dom.blocks[0].html, /First line\./s)
+    assert.match(dom.blocks[0].html, /Second line\./s)
+    assert.doesNotMatch(dom.blocks[0].html, /显示翻译|1715|5\.7万/)
+  } finally {
+    await browser.close()
+  }
+})
+
 test('fails when the page has no focal post anchor', { skip }, async () => {
   const browser = await offlineBrowser()
   try {

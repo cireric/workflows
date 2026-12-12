@@ -115,7 +115,7 @@ export async function extractXDom(page: Page, statusId: string): Promise<XDom | 
     if (!focal?.isConnected) return undefined
     const tweetDateRe =
       /^(?:\d{1,2}月\d{1,2}日|\d{4}年\d{1,2}月\d{1,2}日|\d+\s*(?:秒|分钟|小时|天|周)\s*前|\d{1,2}\/\d{1,2})$/
-    const chromeLineRe = /^(?:显示更多|Show more|查看媒体|翻译|Translate)$/
+    const chromeLineRe = /^(?:显示更多|Show more|查看媒体|显示翻译|翻译|Translate)$/
     const readingTimeRe = /^\d+\s*分钟阅读$/
     const encodeHtml = (value: string): string =>
       value
@@ -260,25 +260,37 @@ export async function extractXDom(page: Page, statusId: string): Promise<XDom | 
       )
     }
 
+    // Post text is a div/span tree; inline articles keep p-based rich text.
+    // Decide by inline children so both shapes are traversed without treating a
+    // whole post container as a leaf.
+    const INLINE_TAGS = new Set([
+      'A', 'ABBR', 'B', 'BDI', 'BDO', 'BR', 'BUTTON', 'CITE', 'CODE', 'DATA', 'DFN', 'EM',
+      'I', 'IMG', 'KBD', 'MARK', 'Q', 'S', 'SAMP', 'SMALL', 'SPAN', 'STRONG', 'SUB', 'SUP',
+      'TIME', 'U', 'VAR', 'WBR',
+    ])
+    const inlineOnly = (element: Element): boolean =>
+      Array.from(element.children).every((child) => INLINE_TAGS.has(child.tagName))
+
     const collect = (root: Element, skip?: Element | null): void => {
       for (const child of Array.from(root.children)) {
         if (child === skip || child === permalink) continue
         const tag = child.tagName
         if (['STYLE', 'SCRIPT', 'SVG', 'NOSCRIPT'].includes(tag)) continue
         const text = (child as HTMLElement).innerText.trim()
-        if (!text && tag !== 'ARTICLE') {
-          const images = tag === 'IMG' ? [child as HTMLImageElement] : child.querySelectorAll('img')
-          for (const image of images) {
-            const src = largeImage(image.currentSrc || image.src)
-            if (/\/media\//.test(src)) blocks.push({ kind: 'image', src })
-          }
-          continue
-        }
         if (tag === 'ARTICLE') {
           const tweet = parseTweet(child)
           if (/查看媒体/.test(text) && tweet.images.length === 0) mediaMissing = true
           if (/(?:显示更多|Show more)/.test(text)) truncated = true
           blocks.push(tweet)
+          continue
+        }
+        if (isNameRow(child)) continue
+        if (!text) {
+          const images = tag === 'IMG' ? [child as HTMLImageElement] : child.querySelectorAll('img')
+          for (const image of images) {
+            const src = largeImage(image.currentSrc || image.src)
+            if (/\/media\//.test(src)) blocks.push({ kind: 'image', src })
+          }
           continue
         }
         if (tag === 'H1') continue
@@ -304,19 +316,17 @@ export async function extractXDom(page: Page, statusId: string): Promise<XDom | 
           continue
         }
         if (tag === 'SECTION' && /关注者|Followers/.test(text)) continue
-        const leaf = !child.querySelector('p,h1,h2,h3,h4,blockquote,pre,ul,ol,article')
-        if (leaf) {
-          if (readingTimeRe.test(text) || chromeLineRe.test(text)) continue
-          if (child.querySelector('[data-engagement-action]')) continue
-          if (text.includes('window.__xClientTextFormatters')) continue
-          if (/^加入\s*.+?\s*关注者$/.test(text)) continue
-          if (/^\d{1,2}:\d{2}/.test(text) && /(?:浏览|Views|views)/.test(text)) continue
-          if (/^[\d.,\s万KM亿]+$/.test(text)) continue
-          if (isNameRow(child)) continue
-          blocks.push({ kind: 'paragraph', html: inlineHtml(child) })
+        if (!inlineOnly(child)) {
+          collect(child, skip)
           continue
         }
-        collect(child, skip)
+        if (readingTimeRe.test(text) || chromeLineRe.test(text)) continue
+        if (child.matches('[data-engagement-action]')) continue
+        if (text.includes('window.__xClientTextFormatters')) continue
+        if (/^加入\s*.+?\s*关注者$/.test(text)) continue
+        if (/^\d{1,2}:\d{2}/.test(text) && /(?:浏览|Views|views)/.test(text)) continue
+        if (/^[\d.,\s万KM亿]+$/.test(text)) continue
+        blocks.push({ kind: 'paragraph', html: inlineHtml(child) })
       }
     }
 
