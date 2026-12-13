@@ -1,4 +1,5 @@
-import { copyToClipboard, type ExtensionCommandContext, type Theme } from "@earendil-works/pi-coding-agent";
+import { saveTemplate, templatePath, validName, type Template, type Roots } from "./templates.ts";
+import { copyToClipboard, getAgentDir, type ExtensionAPI, type ExtensionCommandContext, type Theme } from "@earendil-works/pi-coding-agent";
 import { Editor, matchesKey, type TUI } from "@earendil-works/pi-tui";
 import { RefinerSession, type Step } from "./session.ts";
 import { chatSources, loadTextSource } from "./sources.ts";
@@ -6,6 +7,8 @@ import { Viewport } from "./viewport.ts";
 import { decorate, views, type Batch, type View } from "./views.ts";
 import { MAX_INPUT, MAX_SOURCES, plain, requestDecision, type Source } from "./workflow.ts";
 
+const fields = ["name", "description", "hint"] as const;
+type Commands = ReturnType<ExtensionAPI["getCommands"]>;
 const TIMEOUT_SECONDS = 120;
 type Page = keyof typeof views;
 type Key = (name: Parameters<typeof matchesKey>[1]) => boolean;
@@ -25,6 +28,12 @@ export class PromptOverlay {
   private pending?: Operation;
   private disposed = false;
   private copying = false;
+  private commands: Commands;
+  private roots: Roots;
+  private form?: Template;
+  private field = 0;
+  private preview = false;
+  private confirmation?: string;
   private confirming = false;
   private note = "";
   private draftOffset = 0;
@@ -37,7 +46,9 @@ export class PromptOverlay {
   private question = 0;
   private pendingIndex = 0;
 
-  constructor(ctx: ExtensionCommandContext, tui: TUI, theme: Theme, done: () => void, command: string, modelName: string) {
+  constructor(ctx: ExtensionCommandContext, tui: TUI, theme: Theme, done: () => void, command: string, modelName: string, commands: Commands) {
+    this.commands = commands;
+    this.roots = { cwd: ctx.cwd, agentDir: getAgentDir() };
     this.ctx = ctx;
     this.tui = tui;
     this.done = done;
@@ -75,6 +86,13 @@ export class PromptOverlay {
       case "custom": return views.custom(session.questions[question]!.text, batch.length);
       case "pick-pending": return views[page](session.draft!.pending, this.pendingIndex);
       case "focus-answer": return views[page](this.selectedPending);
+      case "overwrite": return views.overwrite(templatePath(this.roots, this.form!));
+      case "template": {
+        const form = this.form!;
+        const path = validName(form.name) ? templatePath(this.roots, form) : "请输入有效名称";
+        const conflict = this.commands.some(c => c.name === form.name && (c.source !== "prompt" || c.sourceInfo.path !== path));
+        return views.template(form, this.field, path, this.preview, conflict, session);
+      }
       case "draft": return views.draft(session, !!this.editor.getText());
       case "versions": case "compare": return views[page](session);
       case "working": {
@@ -94,9 +112,9 @@ export class PromptOverlay {
 
   private go(next: Page, input?: string) {
     if (this.page === "draft") this.draftOffset = this.viewport.offset;
-    const restore = next === "draft" && ["compare", "versions", "edit", "rethink"].includes(this.page);
+    const restore = next === "draft" && ["compare", "versions", "edit", "rethink", "template", "overwrite"].includes(this.page);
     this.viewport.offset = restore ? this.draftOffset : 0;
-    if (this.page === "edit") this.bodyEditor = undefined;
+    if (next === "draft") { this.bodyEditor = undefined; this.form = undefined; this.confirmation = undefined; }
     this.page = next; this.note = ""; this.confirming = false; this.helpReturn = undefined;
     if (input !== undefined) this.editor.setText(input);
     else if (next === "idea") this.editor.setText(this.session.idea);
@@ -274,10 +292,63 @@ export class PromptOverlay {
     } catch { return this.say("主输入框不可用，请用 F6 复制。"); }
     this.done();
   }
+  private startEditor(text: string) {
+    this.bodyEditor = this.createEditor();
+    this.bodyEditor.focused = this.editor.focused;
+    this.bodyEditor.disableSubmit = true;
+    this.bodyEditor.setText(text);
+  }
+  private showForm(field: number) {
+    this.field = field;
+    this.preview = false;
+    this.confirmation = undefined;
+    this.startEditor(this.form![fields[field]!]);
+    this.go("template");
+  }
+  private templateInput(key: Key, data: string) {
+    const form = this.form!;
+    if (this.preview) {
+      if (!key("f5")) return;
+      try {
+        this.confirmation = saveTemplate(this.roots, form, this.confirmation);
+        if (this.confirmation) return this.go("overwrite");
+        const path = templatePath(this.roots, form);
+        this.session.recordExport(path, form.body);
+        this.go("draft");
+        this.say(`已保存 /${form.name} · /reload 后使用 · ${path}`);
+      } catch (error) {
+        this.showForm(this.field);
+        this.say(error instanceof Error ? error.message : "保存模板失败。");
+      }
+      return;
+    }
+    this.note = "";
+    if (key("f2")) form.project = !form.project;
+    else if (key("tab") || key("enter") || key("shift+tab")) {
+      this.showForm((this.field + (key("shift+tab") ? -1 : 1) + fields.length) % fields.length);
+    } else if (key("f4")) {
+      this.startEditor(form.body);
+      this.go("parameterize");
+    } else if (key("f5")) {
+      if (!validName(form.name)) return this.say("名称请用小写英文或数字，可用连字符分隔。");
+      this.preview = true;
+      this.bodyEditor = undefined;
+      this.go("template");
+    } else {
+      this.bodyEditor!.handleInput(data);
+      form[fields[this.field]!] = plain(this.bodyEditor!.getExpandedText()).trim();
+    }
+  }
   private editInput(key: Key, data: string) {
     const editor = this.bodyEditor!;
     if (key("f5")) {
       try {
+        if (this.page === "parameterize") {
+          const body = plain(editor.getExpandedText());
+          if (!body.trim()) return this.say("模板正文不能为空。");
+          this.form!.body = body;
+          return this.showForm(this.field);
+        }
         const changed = this.session.editBody(editor.getExpandedText());
         this.go("draft");
         this.say(changed ? "已保存正文，未调用模型。" : "正文未变更。");
@@ -289,15 +360,15 @@ export class PromptOverlay {
     if (key("shift+tab")) return this.session.canUndo ? this.go("versions") : this.say("还没有上一版。");
     if (key("tab")) return this.go("compare");
     if (key("f6")) return this.copy();
-    if (!(key("f2") || key("f3") || key("f4") || key("f7") || key("f8"))) return this.editor.handleInput(data);
+    if (!(key("f2") || key("f3") || key("f4") || key("f5") || key("f7") || key("f8"))) return this.editor.handleInput(data);
     if (this.editor.getText()) return this.say("请先提交修订，或按 Esc 清空输入。");
     if (key("f7")) this.fillMainEditor();
     else if (key("f3")) this.go("rethink", this.session.idea);
-    else if (key("f4")) {
-      this.bodyEditor = this.createEditor();
-      this.bodyEditor.focused = this.editor.focused;
-      this.bodyEditor.disableSubmit = true;
-      this.bodyEditor.setText(this.session.draft!.body);
+    else if (key("f5")) {
+      this.form = { name: "", description: "", hint: "", body: this.session.markdown, project: false };
+      this.showForm(0);
+    } else if (key("f4")) {
+      this.startEditor(this.session.draft!.body);
       this.go("edit");
     } else if (key("f8")) {
       if (this.session.undo()) { this.go("draft", ""); this.say("已恢复上一版。"); }
@@ -308,6 +379,8 @@ export class PromptOverlay {
 
   private back() {
     switch (this.page) {
+      case "template": return this.preview ? this.showForm(this.field) : this.go("draft");
+      case "overwrite": case "parameterize": return this.showForm(this.field);
       case "working": return this.cancel();
       case "sources": return this.go("idea");
       case "restart": return this.go("rethink");
@@ -321,7 +394,7 @@ export class PromptOverlay {
       case "pick-pending": case "focus-answer": case "question":
         if (this.session.draft) { this.session.cancelQuestions(); return this.go("draft", ""); }
     }
-    if (this.session.draft && !this.session.copied) this.confirming = true;
+    if (this.session.draft && !this.session.preserved) this.confirming = true;
     else this.done();
   }
   private pageInput(key: Key, data: string) {
@@ -340,6 +413,7 @@ export class PromptOverlay {
       case "focus-answer":
         if (key("f4")) return this.submit(this.editor.getExpandedText(), true);
         return this.editor.handleInput(data);
+      case "template": case "overwrite": return this.templateInput(key, data);
       case "draft": return this.draftInput(key, data);
       case "question": case "overview": return this.questionInput(key, data);
       case "sources": case "selected": case "chat": case "source": return this.sourceInput(key, data);
@@ -372,7 +446,7 @@ export class PromptOverlay {
     } else if (key("f1") && this.page !== "working") {
       this.helpReturn = this.viewport.offset; this.viewport.offset = 0;
     } else if (escape) this.back();
-    else if (this.page === "edit" && !help) this.editInput(key, data);
+    else if ((this.page === "edit" || this.page === "parameterize") && !help) this.editInput(key, data);
     else {
       const arrows = help || ["compare", "versions", "overview", "selected"].includes(this.page) || (this.page === "draft" && !this.editor.getText());
       const pages = Number(key("pageDown")) - Number(key("pageUp"));

@@ -39,6 +39,12 @@ export class RefinerSession {
   get markdown() { return this.#state.markdown; }
   get copied() { return this.#state.copied; }
   set copied(value: boolean) { this.#state.copied = value; }
+  #exports = new Map<string, string>();
+  recordExport(path: string, body: string) {
+    if (body === this.markdown) this.#exports.set(path, body);
+    else this.#exports.delete(path);
+  }
+  get preserved() { return this.copied || [...this.#exports.values()].includes(this.markdown); }
   get canUndo() { return !!this.#undo; }
   get previousMarkdown() { return this.#undo?.markdown; }
   get contextChars() { return JSON.stringify(this.#request({})).length; }
@@ -48,6 +54,7 @@ export class RefinerSession {
   restart(idea: string) {
     if (this.#busy) throw new Error("请先取消当前请求。");
     this.idea = idea;
+    this.#exports.clear();
     this.#state = initialState();
     this.#undo = undefined;
     this.cancelQuestions();

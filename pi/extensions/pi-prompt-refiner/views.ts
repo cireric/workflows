@@ -1,3 +1,4 @@
+import { hasParameters, type Template } from "./templates.ts";
 import type { RefinerSession } from "./session.ts";
 import { MAX_PAYLOAD, MAX_SOURCES, type Source } from "./workflow.ts";
 
@@ -20,7 +21,7 @@ export function decorate(current: View, session: RefinerSession, help: boolean, 
     `基础请求：${session.contextChars}/${MAX_PAYLOAD} 字符（JSON，不含未提交输入和系统提示词）`,
   ].join("\n\n"), "F1 / Esc 返回");
   return view(session.nearLimit ? `接近上限 · ${current.title}` : current.title, current.body,
-    confirming ? "未复制！Enter / Esc 放弃 · Backspace 返回" : current.hint);
+    confirming ? "原稿未复制或保存！Enter / Esc 放弃 · Backspace 返回" : current.hint);
 }
 
 export const views = {
@@ -72,13 +73,31 @@ export const views = {
     return view("回答选中事项", question, "Enter 提交 · F4 直接出稿 · Esc 取消");
   },
   edit: view("手动编辑正文", "只改正文，待确认事项和附件保持不变。", "F5 保存 · Enter 换行 · Esc 放弃编辑"),
+  template(form: Template, field: number, path: string, preview: boolean, conflict: boolean, session: RefinerSession) {
+    const labels = ["模板名称", "描述（可选）", "参数提示（可选）"];
+    const values = [form.name, form.description, form.hint];
+    const draft = session.draft!;
+    return view(preview ? "预览模板" : `保存模板 · ${labels[field]}`, [
+      ...labels.map((label, i) => `${!preview && i === field ? "▶ " : ""}${label}：${values[i] || "—"}`),
+      `${form.project ? "当前项目（可能被 Git 跟踪）" : "全局"}：${path}`,
+      conflict && "⚠ 已有同名命令，模板可能无法调用。",
+      hasParameters(form.body) && "⚠ Pi 调用时会展开参数，请检查正文中的 $ 表达式。",
+      (draft.pending.length || draft.attachments.length) && "原稿包含待确认事项或附件清单，请检查是否适合复用。",
+      preview && `── /${form.name} ──\n${form.body}`,
+    ].filter(Boolean).join("\n"), preview ? "F5 保存 · PgUp/PgDn 翻页 · Esc 返回修改" :
+      "Tab / Shift+Tab 切换字段 · F2 切换范围 · F4 编辑模板正文 · F5 预览 · Esc 取消");
+  },
+  parameterize: view("编辑模板副本", "$1、$2 位置参数 · $@ 全部参数 · ${1:-值} 默认值。不修改原稿。", "F5 确认 · Enter 换行 · Esc 放弃编辑"),
+  overwrite(path: string) {
+    return view("确认覆盖？", `以下文件已存在，确认将替换其全部内容：\n${path}`, "F5 确认覆盖 · Esc 返回修改");
+  },
   draft({ draft, markdown, idea, canUndo }: RefinerSession, hasInput: boolean) {
     const status = [];
     if (draft?.pending.length) status.push(`${draft.pending.length} 项待确认`);
     if (draft?.attachments.length) status.push(`${draft.attachments.length} 份资料需附带`);
     if (!status.length) status.push(markdown === idea ? "已保留原文" : "可直接使用");
     return view(status.join(" · "), markdown,
-      `Enter 修订 · F4 编辑正文 · F6 复制 · F7 填入不发送 · F2 ${draft?.pending.length ? "补答" : "澄清"}${canUndo ? " · F8 恢复上一版 · Shift+Tab 版本对照" : ""} · Tab 原文对照 · F3 重编想法 · PgUp/PgDn 翻页 · Esc ${hasInput ? "清空输入" : "关闭"}`);
+      `Enter 修订 · F4 编辑正文 · F5 保存模板 · F6 复制 · F7 填入不发送 · F2 ${draft?.pending.length ? "补答" : "澄清"}${canUndo ? " · F8 恢复上一版 · Shift+Tab 版本对照" : ""} · Tab 原文对照 · F3 重编想法 · PgUp/PgDn 翻页 · Esc ${hasInput ? "清空输入" : "关闭"}`);
   },
   versions({ previousMarkdown, markdown }: RefinerSession) {
     return view("修订前后对照", `── 上一版 ──\n${previousMarkdown}\n\n── 当前版 ──\n${markdown}`, "Shift+Tab / Esc 返回 · ↑↓ 滚动 · PgUp/PgDn 翻页");

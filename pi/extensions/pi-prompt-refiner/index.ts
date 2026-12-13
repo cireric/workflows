@@ -5,11 +5,11 @@ export { loadTextSource } from "./sources.ts";
 
 const COMMAND = "prompt-refiner";
 
-export async function openPrompt(ctx: ExtensionCommandContext): Promise<void> {
+export async function openPrompt(ctx: ExtensionCommandContext, commands: ReturnType<ExtensionAPI["getCommands"]> = []): Promise<void> {
   const model = ctx.model;
   if (!model) { ctx.ui.notify("请先选择会话模型。", "warning"); return; }
   const modelName = `${model.provider}/${model.id}`;
-  await ctx.ui.custom<void>((tui, theme, _keys, done) => new PromptOverlay(ctx, tui, theme, done, COMMAND, modelName),
+  await ctx.ui.custom<void>((tui, theme, _keys, done) => new PromptOverlay(ctx, tui, theme, done, COMMAND, modelName, commands),
     { overlay: true, overlayOptions: { width: "94%", margin: 1 } });
 }
 
@@ -19,7 +19,7 @@ export default function promptRefiner(pi: ExtensionAPI) {
     handler: async (_ignored, ctx) => {
       if (ctx.mode !== "tui") { if (ctx.hasUI) ctx.ui.notify(`/${COMMAND} 仅支持 Pi TUI。`, "warning"); return; }
       if (!ctx.isIdle()) { ctx.ui.notify(`请等主会话空闲后再打开 /${COMMAND}。`, "warning"); return; }
-      await openPrompt(ctx);
+      await openPrompt(ctx, pi.getCommands());
     },
   });
 }

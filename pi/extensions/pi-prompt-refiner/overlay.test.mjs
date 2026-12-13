@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { registerHooks } from 'node:module';
 import { test } from 'node:test';
@@ -7,12 +9,14 @@ import { pathToFileURL } from 'node:url';
 
 // Run against the installed Pi editor without sending requests or writing the system clipboard.
 test('Pi overlay: navigation, revisions, restart, cancellation and handoff', async t => {
+  const cwd = mkdtempSync(join(import.meta.dirname, '.overlay-test-'));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
   const hooks = registerHooks({ resolve(name, context, next) {
     if (name === '@earendil-works/pi-tui' && process.env.PI_TUI_ENTRY) {
       return { shortCircuit: true, url: pathToFileURL(process.env.PI_TUI_ENTRY).href };
     }
     if (name === '@earendil-works/pi-coding-agent') {
-      return { shortCircuit: true, url: 'data:text/javascript,export let copied;export async function copyToClipboard(text){copied=text}' };
+      return { shortCircuit: true, url: `data:text/javascript,export function getAgentDir(){return ${JSON.stringify(join(cwd, 'agent'))}}` + ';export let copied;export async function copyToClipboard(text){copied=text}' };
     }
     return next(name, context);
   } });
@@ -29,9 +33,9 @@ test('Pi overlay: navigation, revisions, restart, cancellation and handoff', asy
   const tui = { terminal: { rows: 30 }, requestRender() { renders++; } };
   const main = new Editor(tui, { borderColor: text => text, selectList: {} });
   main.setText('existing');
-  register({ registerCommand(name, command) { assert.equal(name, 'prompt-refiner'); handler = command.handler; } });
+  register({ getCommands: () => [{ name: 'review', source: 'extension' }], registerCommand(name, command) { assert.equal(name, 'prompt-refiner'); handler = command.handler; } });
   const open = () => handler('', {
-    mode: 'tui', isIdle: () => true, cwd: process.cwd(), model: { id: 'local', provider: 'mock', maxTokens: 6000 },
+    mode: 'tui', isIdle: () => true, cwd, model: { id: 'local', provider: 'mock', maxTokens: 6000 },
     sessionManager: { getBranch: () => ['a','b','c'].map(content => ({ type: 'message', message: { role: 'user', content } })) },
     ui: { getEditorText: () => main.getExpandedText(), setEditorText(text) { main.setText(text); }, custom(build) {
       component = build(tui, { fg: (_, s) => s }, {}, () => closed++);
@@ -137,6 +141,32 @@ test('Pi overlay: navigation, revisions, restart, cancellation and handoff', asy
   assert.match(view(), /Tab.*F6/);
   await send(f6);
   assert.equal(clipboard.copied, tabbed);
+  component.dispose();
+
+  await open();
+  outputs.push(draft('ORIGINAL'));
+  await send('X', enter, f4, 'A', f5);
+  const count = requests.length;
+  assert.match(await send('z', f5), /先提交修订/);
+  assert.match(await send(esc, f5), /模板名称/);
+  assert.match(await send(f5), /名称请用/);
+  await send(...'review', '\t', 'D', '\t', ...'<file>', f2, f4, '$', '1', f5);
+  assert.match(await send(f5), /同名命令/);
+  assert.match(await send(f5), /reload/);
+  const file = join(cwd, '.pi/prompts/review.md');
+  const saved = readFileSync(file, 'utf8');
+  assert.match(saved, /description: "D"\nargument-hint: "<file>"\n---\nORIGINALA\$1$/);
+  assert.match(await send(esc), /未复制/);
+  assert.match(await send(back, f8), /ORIGINAL/);
+  assert.match(await send(f5, ...'review', f2, f5, f5), /覆盖/);
+  await send(esc);
+  assert.equal(readFileSync(file, 'utf8'), saved);
+  await send(f5, f5, f5);
+  assert.match(readFileSync(file, 'utf8'), /\nORIGINAL$/);
+  await send(esc);
+  assert.equal(closed, 2);
+  assert.equal(requests.length, count);
+  assert.equal(main.getExpandedText(), '');
   component.dispose();
 
   await open();
