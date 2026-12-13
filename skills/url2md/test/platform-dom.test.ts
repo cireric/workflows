@@ -2,6 +2,7 @@ import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
 import { findChromePath } from '../src/browser/manager.ts'
 import { offlineBrowser, testConfig } from './helpers.ts'
+import { adapterFor } from '../src/platforms/index.ts'
 import { PLATFORMS } from '../src/platforms/registry.ts'
 import { articleImages } from '../src/extract/dom.ts'
 import { configAdapter } from '../src/platforms/generic.ts'
@@ -87,7 +88,7 @@ test('config-driven platform selectors and Zhihu article extraction', { skip }, 
   try {
     for (const item of cases) {
       await page.setContent(item.html)
-      const adapter = item.platform === 'zhihu' ? zhihuAdapter : configAdapter
+      const adapter = adapterFor(item.platform)
       const article = await adapter.extractArticle(page, {
         config,
         platformConfig: PLATFORMS[item.platform],

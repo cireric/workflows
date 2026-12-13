@@ -2,6 +2,7 @@ import type { Page } from 'playwright-core'
 import type { Article, ExtractContext, PlatformAdapter } from '../types.ts'
 import { articleImages, cleanText, waitForSelector } from '../extract/dom.ts'
 import { ExtractError } from '../errors.ts'
+import { definePlatform } from './define.ts'
 import { configAdapter } from './generic.ts'
 
 const ANSWER_PATH = /^\/question\/(\d+)\/answer\/(\d+)\/?$/
@@ -113,3 +114,37 @@ async function extractArticle(page: Page, context: ExtractContext): Promise<Arti
 }
 
 export const zhihuAdapter: PlatformAdapter = { extractArticle, extractList }
+
+export const zhihu = definePlatform(zhihuAdapter, {
+  name: '知乎',
+  article_patterns: ['zhuanlan\\.zhihu\\.com/p/', 'zhihu\\.com/question/\\d+/answer/\\d+'],
+  list_patterns: [
+    'zhuanlan\\.zhihu\\.com/p/\\?page=',
+    'zhihu\\.com/people/.*/posts',
+    'zhihu\\.com/question/\\d+/?(?:[?#]|$)',
+  ],
+  article_selector: '.Post-RichText, .RichText, .RichContent-inner',
+  title_selector: 'h1.QuestionHeader-title, .Post-Title, .ContentItem-title, h1.Post-Title',
+  author_selector: '.AuthorInfo-name, .UserLink-author',
+  date_selector: '.ContentItem-time, .Post-Time',
+  list_link_selector: "a[href*='/p/'], a[href*='/answer/']",
+  wait_selector: '.Post-RichText, .RichText',
+  tail_noise_markers: [
+    '你也可以继续阅读',
+    '强烈推荐你看看',
+    '相关推荐',
+    '猜你喜欢',
+    '为你推荐',
+    '热门推荐',
+    '广告',
+    '推广',
+    '赞助',
+    '商务合作',
+    '扫码关注',
+    '长按关注',
+    '阅读原文',
+    '点击阅读原文',
+    '转载请联系',
+  ],
+  wait_until: 'networkidle',
+})

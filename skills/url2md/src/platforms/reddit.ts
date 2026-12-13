@@ -2,6 +2,7 @@ import type { Page } from 'playwright-core'
 import type { Article, ExtractContext, PlatformAdapter } from '../types.ts'
 import { cleanText, escapeHtml, waitForSelector } from '../extract/dom.ts'
 import { ExtractError } from '../errors.ts'
+import { definePlatform } from './define.ts'
 
 interface RedditPost {
   title: string
@@ -98,3 +99,17 @@ async function extractList(page: Page, context: ExtractContext): Promise<string[
 }
 
 export const redditAdapter: PlatformAdapter = { extractArticle, extractList }
+
+export const reddit = definePlatform(redditAdapter, {
+  name: 'Reddit',
+  article_patterns: ['reddit\\.com/(?:r/[^/]+/)?comments/\\w+'],
+  list_patterns: ['reddit\\.com/r/[^/]+/?(?:(?:hot|new|top|best|rising|controversial)/?)?(?:\\?.*)?$'],
+  article_selector: 'shreddit-post',
+  title_selector: "shreddit-post [slot='title'], shreddit-post h1",
+  author_selector: "[slot='authorName']",
+  date_selector: 'shreddit-post time',
+  list_link_selector: "a[href*='/comments/']",
+  needs_scroll: true,
+  wait_selector: 'shreddit-post',
+  tail_noise_markers: ['Reddit Inc ©', '使用 Reddit', '帮助 Reddit', '广告'],
+})

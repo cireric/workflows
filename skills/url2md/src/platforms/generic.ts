@@ -1,4 +1,5 @@
 import type { Page } from 'playwright-core'
+import { definePlatform } from './define.ts'
 import { ExtractError } from '../errors.ts'
 import type { Article, ExtractContext, PlatformAdapter } from '../types.ts'
 import { articleImages, cleanText, waitForSelector } from '../extract/dom.ts'
@@ -68,3 +69,28 @@ async function extractList(page: Page, context: ExtractContext): Promise<string[
 }
 
 export const configAdapter: PlatformAdapter = { extractArticle, extractList }
+
+export const generic = definePlatform(configAdapter, {
+  name: '通用网页',
+  article_selector: 'article, main, .content, .post, .entry',
+  title_selector: 'h1, .title, .post-title',
+  author_selector: '.author, .byline',
+  date_selector: '.date, .time, .published',
+  tail_noise_markers: [
+    '相关推荐',
+    '猜你喜欢',
+    '为你推荐',
+    '热门推荐',
+    '广告',
+    '推广',
+    '赞助',
+    '商务合作',
+    '扫码关注',
+    '长按关注',
+    '阅读原文',
+    '点击阅读原文',
+    '文档信息',
+    '版权声明',
+    '转载请联系',
+  ],
+})

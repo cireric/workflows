@@ -3,6 +3,7 @@ import type { Article, ExtractContext, PlatformAdapter } from '../types.ts'
 import { cleanText } from '../extract/dom.ts'
 import { ExtractError, isAccessRestricted } from '../errors.ts'
 import { assertPageAccessible } from '../browser/guards.ts'
+import { definePlatform } from './define.ts'
 
 const META_ENDPOINT = 'https://cdn.syndication.twimg.com/tweet-result'
 const DESKTOP_UA =
@@ -462,3 +463,8 @@ async function extractArticle(page: Page, context: ExtractContext): Promise<Arti
 }
 
 export const xAdapter: PlatformAdapter = { extractArticle }
+
+export const x = definePlatform(xAdapter, {
+  name: 'X/Twitter',
+  article_patterns: ['(?:x|twitter)\\.com/[^/]+/status/\\d+'],
+})
