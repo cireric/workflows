@@ -50,16 +50,6 @@ test('registers a todo:contract section guarded by todo_write visibility', async
   assert.equal(sectionDef.text({ scope: {} }), '')
 })
 
-test('the contract states the full todo discipline', () => {
-  const text = plugin.TODO_CONTRACT_TEXT
-  assert.match(text, /3–8 independently verifiable items/)
-  assert.match(text, /exactly one item `in_progress`/)
-  assert.match(text, /immediately call `todo_write`/)
-  assert.match(text, /never batch-complete/)
-  assert.match(text, /verification evidence/)
-  assert.match(text, /Before the final answer/)
-})
-
 test('registers the todo:current dynamic context after working directory', async () => {
   const { contextDef } = await mount({})
   assert.equal(contextDef.name, 'todo:current')
@@ -72,20 +62,22 @@ test('registers the todo:current dynamic context after working directory', async
 test('folds todo/write into a state with a step counter, resets on turn/start, audits the write', async () => {
   const { definition } = await mount({})
   const initial = definition.init()
-  assert.equal(initial, null)
+  assert.deepEqual(initial, { todos: [], stepsSinceWrite: 0, lastWriteAudit: null, guardFired: false, writeSeq: 0 })
   const written = definition.apply(initial, { type: 'todo/write', data: { todos } })
   assert.deepEqual(written.todos, todos)
   assert.equal(written.stepsSinceWrite, 0)
-  assert.deepEqual(written.lastWriteAudit, { newlyCompleted: 0, completedFromPending: 0 })
+  assert.equal(written.writeSeq, 1)
+  assert.equal(written.guardFired, false)
+  assert.deepEqual(written.lastWriteAudit, { newlyCompleted: 0, completedFromPending: 0, violations: [] })
   const one = definition.apply(written, { type: 'step/start', data: {} })
   assert.equal(one.stepsSinceWrite, 1)
   const two = definition.apply(one, { type: 'step/start', data: {} })
   assert.equal(two.stepsSinceWrite, 2)
   assert.equal(definition.apply(two, { type: 'tool/result', data: {} }), two)
-  assert.equal(definition.apply(two, { type: 'turn/start', data: {} }), null)
+  assert.deepEqual(definition.apply(two, { type: 'turn/start', data: {} }), initial)
 })
 
-test('auditTodoWrite spots batch completion and pending-to-completed skips', () => {
+test('auditTodoWrite denies a batch-completing write and allows one-at-a-time completion', () => {
   const before = [
     { content: 'task a', status: 'in_progress' },
     { content: 'task b', status: 'pending' },
@@ -96,12 +88,20 @@ test('auditTodoWrite spots batch completion and pending-to-completed skips', () 
     { content: 'task b', status: 'completed' },
     { content: 'task c', status: 'completed' },
   ]
-  assert.deepEqual(plugin.auditTodoWrite(before, after), { newlyCompleted: 3, completedFromPending: 2 })
+  const denied = plugin.auditTodoWrite(before, after)
+  assert.equal(denied.verdict, 'deny')
+  assert.equal(denied.code, plugin.AUDIT_CODES.H1)
+  assert.equal(denied.details.newlyCompleted, 3)
+  assert.equal(denied.details.completedFromPending, 2)
+
   // Normal one-at-a-time completion is not flagged.
-  assert.deepEqual(plugin.auditTodoWrite(
+  const allowed = plugin.auditTodoWrite(
     [{ content: 'task a', status: 'in_progress' }, { content: 'task b', status: 'pending' }],
     [{ content: 'task a', status: 'completed' }, { content: 'task b', status: 'in_progress' }],
-  ), { newlyCompleted: 1, completedFromPending: 0 })
+  )
+  assert.equal(allowed.verdict, 'allow')
+  assert.equal(allowed.details.newlyCompleted, 1)
+  assert.equal(allowed.details.completedFromPending, 0)
 })
 
 test('context text shows counts, the active task, and the full list', async () => {
@@ -116,35 +116,13 @@ test('context text shows counts, the active task, and the full list', async () =
   assert.doesNotMatch(text, /Todo list stale/)
 })
 
-test('stale reminder repeats in buckets (10 → 20 → 30) and stops after max', () => {
-  assert.equal(plugin.staleReminderText(9), '')
-  assert.match(plugin.staleReminderText(10), /at least 10 steps/)
-  assert.equal(plugin.staleReminderText(19), plugin.staleReminderText(10))
-  assert.match(plugin.staleReminderText(20), /at least 20 steps/)
-  assert.match(plugin.staleReminderText(30), /at least 30 steps/)
-  assert.equal(plugin.staleReminderText(999), plugin.staleReminderText(30))
-})
-
 test('stale text appears in the context at the threshold', async () => {
   const { contextDef, states } = await mount({ staleAfterSteps: 10 })
   const session = {}
-  states.set(session, { todos, stepsSinceWrite: 10, lastWriteAudit: { newlyCompleted: 0, completedFromPending: 0 } })
+  states.set(session, { todos, stepsSinceWrite: 10, lastWriteAudit: { newlyCompleted: 0, completedFromPending: 0 }, writeSeq: 0 })
   const text = contextDef.text({ agent: { session } })
   assert.match(text, /Todo list stale: todo_write has not been called for at least 10 steps/)
   assert.match(text, /Call todo_write now/)
-})
-
-test('a batch-completing write gets a hygiene note in the next context', async () => {
-  const { definition } = await mount({})
-  const first = definition.apply(null, { type: 'todo/write', data: { todos } })
-  const batched = definition.apply(first, {
-    type: 'todo/write',
-    data: { todos: todos.map(item => ({ ...item, status: 'completed' })) },
-  })
-  const text = plugin.todoContextText(batched)
-  assert.match(text, /The last todo_write marked 3 items completed in one write/)
-  assert.match(text, /2 item\(s\) went from pending to completed without in_progress/)
-  assert.match(text, /3\. \[completed\] "task c"/)
 })
 
 test('no in_progress with pending work says to set the next item', async () => {
@@ -156,7 +134,7 @@ test('no in_progress with pending work says to set the next item', async () => {
       { content: 'task b', status: 'pending' },
     ],
     stepsSinceWrite: 1,
-    lastWriteAudit: { newlyCompleted: 1, completedFromPending: 0 },
+    lastWriteAudit: { newlyCompleted: 1, completedFromPending: 0 }, writeSeq: 0,
   })
   const text = contextDef.text({ agent: { session } })
   assert.match(text, /No task is in_progress: call todo_write to set the next item in_progress\./)
@@ -178,7 +156,7 @@ test('all-completed list shows counts but no stale nudge', async () => {
   states.set(session, {
     todos: [{ content: 'task a', status: 'completed' }],
     stepsSinceWrite: 20,
-    lastWriteAudit: { newlyCompleted: 1, completedFromPending: 0 },
+    lastWriteAudit: { newlyCompleted: 1, completedFromPending: 0 }, writeSeq: 0,
   })
   const text = contextDef.text({ agent: { session } })
   assert.match(text, /1 completed, 0 in progress, 0 pending/)
@@ -193,14 +171,18 @@ test('todoGuardText names the in_progress item and is empty when nothing is acti
 })
 
 test('turn-stopping steers once per turn when the list still has an in_progress item', async () => {
-  const { handlers, states } = await mount({ staleAfterSteps: 10 })
+  const { definition, handlers, states } = await mount({ staleAfterSteps: 10 })
   const handler = handlers.get('agent/turn-stopping')
   assert.equal(typeof handler, 'function')
   const session = {}
-  states.set(session, { todos, stepsSinceWrite: 1 })
   const steered = []
-  const agent = { session, steer: (message) => { steered.push(message) } }
+  const drive = event => states.set(session, definition.apply(states.get(session) ?? definition.init(), event))
+  const agent = {
+    session,
+    steer: message => { steered.push(message); drive({ type: 'agent/inbox/spliced', data: { target: 'next-step', start: 0, inserted: [message] } }) },
+  }
 
+  drive({ type: 'todo/write', data: { todos } })
   handler({ agent, turn: 1 })
   assert.equal(steered.length, 1)
   assert.equal(steered[0].role, 'user')
@@ -209,6 +191,8 @@ test('turn-stopping steers once per turn when the list still has an in_progress 
 
   handler({ agent, turn: 1 })
   assert.equal(steered.length, 1)
+  drive({ type: 'turn/start', data: { turn: 2 } })
+  drive({ type: 'todo/write', data: { todos } })
   handler({ agent, turn: 2 })
   assert.equal(steered.length, 2)
 })
@@ -226,9 +210,10 @@ test('turn-stopping does not steer when the list is complete or empty', async ()
   assert.equal(steered.length, 0)
 })
 
-test('todoToolVisible reads the exact step tool set and fails closed', () => {
-  assert.equal(plugin.todoToolVisible({ toolSet: { view: () => new Map([['todo_write', {}]]) }, scope: {} }), true)
-  assert.equal(plugin.todoToolVisible({ toolSet: { view: () => new Map() }, scope: {} }), false)
-  assert.equal(plugin.todoToolVisible({}), false)
-  assert.equal(plugin.todoToolVisible({ toolSet: { view: () => { throw new Error('no') } }, scope: {} }), false)
+test('todoToolDefinition reads the exact step tool set and fails closed', () => {
+  const definition = { name: 'todo_write', description: 'x' }
+  assert.equal(plugin.todoToolDefinition({ toolSet: { view: () => new Map([['todo_write', definition]]) }, scope: {} }), definition)
+  assert.equal(plugin.todoToolDefinition({ toolSet: { view: () => new Map() }, scope: {} }), undefined)
+  assert.equal(plugin.todoToolDefinition({}), undefined)
+  assert.equal(plugin.todoToolDefinition({ toolSet: { view: () => { throw new Error('no') } }, scope: {} }), undefined)
 })

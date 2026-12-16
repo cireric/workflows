@@ -3,7 +3,7 @@
   "version": "0.2.0",
   "private": true,
   "type": "module",
-  "description": "Complete Todo workflow layer: todo:contract prompt section, todo:current runtime context, bucketed stale reminders and write hygiene for todo_write.",
+  "description": "Complete Todo workflow layer: todo:contract prompt section, todo:current runtime context, uncapped stale reminders and a turn-stopping guard for todo_write.",
   "main": "./index.js",
   "exports": {
     ".": "./index.js",
@@ -13,12 +13,21 @@
   },
   "files": [
     "index.js",
+    "audit.js",
+    "deny-reason.js",
+    "state.js",
     "cordis.patch.yml",
     "locale/*.json",
     "icon.svg",
     "README.md",
     "PLAN.md"
   ],
+  "peerDependencies": {
+    "@deepseek-ai/schemastery": "^3.19.0"
+  },
+  "devDependencies": {
+    "@deepseek-ai/schemastery": "3.19.0"
+  },
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"

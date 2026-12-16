@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Todo 状态回注",
-    "description": "为 todo_write 增加 todo 纪律提示段、当前 todo 清单的 runtime context、分档 stale 提醒、写后卫生提示与收尾守卫。"
+    "description": "为 todo_write 增加 todo 纪律提示段、当前 todo 清单的 runtime context、无上限 stale 提醒与收尾守卫。"
   }
 }

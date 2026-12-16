@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Todo context",
-    "description": "Adds a todo discipline prompt section, the current todo list in runtime context, bucketed stale reminders, write hygiene signals, and a turn-end guard for todo_write."
+    "description": "Adds a todo discipline prompt section, the current todo list in runtime context, uncapped stale reminders, and a turn-end guard for todo_write."
   }
 }

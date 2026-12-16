@@ -1,0 +1,97 @@
+import * as plugin from '../index.js'
+
+export const todo = (content, status) => ({ content, status })
+export const inboxSpliced = message => ({
+  type: 'agent/inbox/spliced',
+  data: { target: 'next-step', start: 0, inserted: [message] },
+})
+
+export async function mount() {
+  const cells = new Map()
+  const handlers = new Map()
+  const sections = new Map()
+  const contexts = new Map()
+  const warnings = []
+  const disposers = []
+  const eventLog = new Map()
+  let definition
+  let projectionRegistered = false
+
+  const stateOf = (session) => {
+    if (!cells.has(session)) cells.set(session, definition.init())
+    return cells.get(session)
+  }
+
+  const ctx = {
+    logger: { warn: (...args) => warnings.push(args.join(' ')) },
+    sessionProjections: {
+      register: async (def) => {
+        definition = def
+        projectionRegistered = true
+        disposers.push(() => { projectionRegistered = false })
+        return { stateOf, dispose: async () => { projectionRegistered = false } }
+      },
+    },
+    systemPrompt: {
+      getContextOrder: () => 100,
+      getSectionOrder: () => 2400,
+      context: (def) => {
+        contexts.set(def.name, def)
+        const off = () => contexts.delete(def.name)
+        disposers.push(off)
+        return off
+      },
+      section: (def) => {
+        sections.set(def.name, def)
+        const off = () => sections.delete(def.name)
+        disposers.push(off)
+        return off
+      },
+    },
+    on: (name, handler) => {
+      handlers.set(name, handler)
+      const off = () => handlers.delete(name)
+      disposers.push(off)
+      return off
+    },
+  }
+
+  await plugin.apply(ctx, {})
+
+  const drive = (session, event) => {
+    cells.set(session, definition.apply(stateOf(session), event))
+    if (!eventLog.has(session)) eventLog.set(session, [])
+    eventLog.get(session).push(event)
+  }
+  const eventsOf = session => eventLog.get(session) ?? []
+  const attempt = async (session, todos) => {
+    const preExecute = handlers.get('tools/pre-execute')
+    let nextCalls = 0
+    const next = async () => {
+      nextCalls += 1
+      drive(session, { type: 'todo/write', data: { todos } })
+      return { kind: 'allow' }
+    }
+    const decision = preExecute === undefined
+      ? await next()
+      : await preExecute({ name: 'todo_write', arguments: { todos }, agent: { session } }, next)
+    return { decision, nextCalls }
+  }
+  const dispose = () => {
+    for (const off of disposers.splice(0).reverse()) off()
+  }
+
+  return {
+    definition,
+    stateOf,
+    drive,
+    eventsOf,
+    attempt,
+    dispose,
+    warnings,
+    handlers,
+    sections,
+    contexts,
+    projectionRegistered: () => projectionRegistered,
+  }
+}
