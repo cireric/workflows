@@ -1,0 +1,5 @@
+- insert:
+    - id: dsh-todo-context
+      name: '@local/dsh-todo-context'
+      config:
+        staleAfterSteps: 10

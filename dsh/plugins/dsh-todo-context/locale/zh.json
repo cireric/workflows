@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Todo 状态回注",
+    "description": "在 todo_write 之后的会话上下文中显示当前 todo 清单与超时提醒，让模型不必回看早先的 tool call 就能看到哪个任务在进行中。"
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "name": "@local/dsh-todo-context",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Adds the current todo list to the model's runtime context and reminds it when the list goes stale.",
+  "main": "./index.js",
+  "exports": {
+    ".": "./index.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "README.md",
+    "PLAN.md"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
+}

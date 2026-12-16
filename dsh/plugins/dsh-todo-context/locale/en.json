@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Todo context",
+    "description": "Adds the current todo list and a stale-todo reminder to the model's session context after todo_write, so the model sees what is in progress without recalling an earlier tool call."
+  }
+}
