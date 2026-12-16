@@ -1,9 +1,9 @@
 {
   "name": "@local/dsh-todo-context",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
-  "description": "Adds the current todo list to the model's runtime context and reminds it when the list goes stale.",
+  "description": "Complete Todo workflow layer: todo:contract prompt section, todo:current runtime context, bucketed stale reminders and write hygiene for todo_write.",
   "main": "./index.js",
   "exports": {
     ".": "./index.js",

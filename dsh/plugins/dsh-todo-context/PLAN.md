@@ -1,40 +1,31 @@
 # dsh-todo-context — PLAN
 
-2026-12-16
+2026-12-16（v0.2.0 重设计）
 
 ## 当前状态
 
-- `dsh-todo-context` v0.1.0 已安装到 web profile：`todoContext` projection + `todo:current` runtime context（见 `README.md`、`docs/inbox/2026-12-16-dsh-todo-context-plugin-delivery.md`）。
-- **todo 行为契约当前放在 `~/.dsh/AGENTS.md`**（user-global，试验层）。**不**在本插件里；`dsh-todo-context` 仍只有状态回注与 stale 提醒。
+- `dsh-todo-context` v0.2.0 已安装到 web profile（link 到本目录）。
+- 2026-12-16 基于一次真实会话复盘（session 3b585d08）：上一轮 9 条 `runtime-context` = 1 初始快照 + 5 次 `todo_write` 引起 + **3 条 stale 提醒**；`todo:current` 的 9 次 snapshot 全都只有它一个 section 变；`todo_write` 断档 88 个 step（step22→110）后一次把 #3–#6 置 completed。
+- 结论：harness 的 `RuntimeContextProjection` 只在 `deepEqualJson(previous, sections)` 为 false 时出新 snapshot（`packages/core/agent-loop/src/runtime-context.ts:167`）；问题不在注入机制，而在 ① 契约文本放在全局 AGENTS 而不是 tool 旁；② stale 文案到阈值后就固定，一次没看就再也不变；③ 没有批量完成的可观察反馈。
 
-## 决定与去向（待实验判定）
+## 本轮已实施（v0.2.0）
 
-先把这个契约当个人试验层留在 `~/.dsh/AGENTS.md`，跑 A/B 看是否有效。
-若有效且要长期用，应该搬到 `dsh-todo-context` 的 `systemPrompt.section`（用 `context.toolSet` 条件化），再 upstream 到 `dsh-tool-todo` 自己的 section。
+- `todo:contract`：`ctx.systemPrompt.section`，仅在 step 的 `toolSet` 含 `todo_write` 时出文本；
+  `order = getSectionOrder('TOOL_GOAL') + 1`，`interpolate:false`。
+- `todo:current`：补完整清单（`1. [status] "..."`），无 in_progress 时给出 `call todo_write to set the next item in_progress`。
+- stale 改为**分档**：`staleAfterSteps` × 1/2/3 各变一次（`maxStaleReminders` 默认 3），不每 step 变；之后恒定。
+- 写后卫生提示：`newlyCompleted > 1` / `completedFromPending > 0` 在下一份 context 里点名。
+- `stateVersion` 1 → 2；`cordis.patch.yml` 增 `maxStaleReminders: 3`。
+- 契约文本的唯一 owner 已迁到 `todo:contract`；`~/.dsh/AGENTS.md` 的 `## todo 契约` 已删（同 commit 的 `dsh/AGENTS-dsh.md` 也删）。
+- 测试：`node --test tests/todo-context.test.mjs`（16 项，含 contract 条件可见性、stale 分档、batch 审计）。
 
-依据：`2026-07-05-prompt-variables-and-tool-guidance-ownership.md:39` 的归属原则是
-per-tool 语义 → tool description，跨调用习惯 → 该 tool 包的 `ctx.systemPrompt.section`；
-`dsh-tool-todo` 目前没有 section，也没有 `TOOL_TODO` 的 section order，所以本地的
-`dsh-todo-context` section 只是暂时代替 tool owner 的落点。
+## 下一步（待判）
 
-## 步骤
+1. A/B：用 `.probes/plugin-eval/`（prep.mjs + 提示词 + judge.mjs）开关插件各 3–5 新会话；看 `strict` / `anyProgress` / `jumpAll` 与 `todo context msgs`。
+2. 若有效：把 `todo:contract` 的文本 upstream 到 `dsh-tool-todo` 自己的 systemPrompt section（需要 `SECTION_ORDERS.TOOL_TODO`），本插件留状态回注。
+3. 若无效：先调 contract 文本/hygiene 的措辞，再考虑 `agent/pre-step` 的强制 steer（不能加重试循环）。
 
-### P0 — 当前：AGENTS.md 试验（进行中）
+## 依据
 
-- [x] 契约按 dsh 实际改写后写入 `~/.dsh/AGENTS.md` 的 `## todo 契约`（2026-12-16）。
-- [ ] A/B：用 `.probes/plugin-eval/`（`prep.mjs` + 提示词 + `judge.mjs`），插件开/停各 3–5 个新会话；看 `strict` / `anyProgress` / `jumpAll` 与 `todo context msgs`。
-- [ ] 判读：有效 → 走 P1；无效 → 改契约文本重试，或回到 tool owner（P1/P2）。
-
-### P1 — 若有效：搬到 `dsh-todo-context` 的 `systemPrompt.section`
-
-- [ ] 在 `index.js` 增加 `ctx.systemPrompt.section({ name: 'todo:contract', ... })`；
-  section 的 `text` 用 `context.toolSet` 判断 `todo_write` 可见时才返回（`dsh-system-prompt/README.md:70,162`）。
-- [ ] 同步删掉 `~/.dsh/AGENTS.md` 中的契约段（一份事实一个 owner，避免双写）。
-- [ ] 回归：原 `todo:current` 动态提醒不动；`node tests/todo-context.test.mjs` 补 section 条件化测试。
-
-### P2 — 长期：upstream 到 `dsh-tool-todo`
-
-- [ ] 给 `packages/core/system-prompt/src/index.ts` 的 `SECTION_ORDERS` 加 `TOOL_TODO`；
-- [ ] `packages/todo/tool-todo/src/index.ts` 注册自己的 `ctx.systemPrompt.section`（仿 `tool-bash/src/index.ts:269`）；
-- [ ] 把「每条是可验证的完成条件」等 per-tool 语义补进 `describe()` 的 description；
-- [ ] upstream 合并后删掉本地的 `todo:contract` section；插件仍留状态回注。
+- `dsh-plugin-dev`：per-tool 语义 → tool description / tool package 的 `ctx.systemPrompt.section`；跨调用习惯 → `ctx.systemPrompt.section`。
+- `dsh-todo-context` 原实现（v0.1.0）的 `todo:current` 动态 section 与 `agent/turn-stopping` guard 保留（见 `index.js`）。

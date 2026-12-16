@@ -3,3 +3,4 @@
       name: '@local/dsh-todo-context'
       config:
         staleAfterSteps: 10
+        maxStaleReminders: 3
