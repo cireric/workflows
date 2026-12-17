@@ -17,5 +17,7 @@ repos:
       - id: trailing-whitespace
       - id: end-of-file-fixer
       - id: check-yaml
+        # dsh-todo-context 的 cordis.patch.yml 使用 Cordis 自定义 !!js tag，不是标准 YAML
+        exclude: ^dsh/plugins/dsh-todo-context/cordis\.patch\.yml$
       - id: check-added-large-files
       - id: check-merge-conflict
