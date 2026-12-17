@@ -1,8 +1,8 @@
 # ADR-0003: Configurable Archive Threshold (archive_days)
 
-**Status:** Accepted  
-**Date:** 2026-08-18  
-**Supersedes:** ADR-0002, Deferred item ("Configurable archive threshold (7 days as default) — not needed yet")  
+**Status:** Accepted
+**Date:** 2026-08-18
+**Supersedes:** ADR-0002, Deferred item ("Configurable archive threshold (7 days as default) — not needed yet")
 
 ## Context
 

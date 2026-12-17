@@ -349,4 +349,3 @@ Spike-001（2 轴 × 3 阶段、7 agents、23 分钟）已验证管道可用，�
 **当前状态（2026-11-13）**：Spike-002 已按上述契约重跑，**全部通过**——6/6 stage 返回 `{ok:true}`、handoff 4.7—6.1KB、12.5 分钟 ≤15 分钟、report 110 行 / 7 个来源、claim graph 18 条。Timeline 直接证明 per-angle 无 barrier（下一阶段在自己上游结束的同一毫秒启动）。**可以进 M1。** 遗留：写范围仍被越界一次（根目录 `loc-count.mjs`）、token 未采集。
 
 结果：`.probes/ultra-research/spike-002/RESULTS.md`。
-
