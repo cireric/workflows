@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import * as plugin from '../index.js'
+import { TODO_DENY_TEXT } from '../deny-reason.js'
 import { mount } from './session-state-ledger.host.mjs'
 
 const todos = [
@@ -19,8 +20,14 @@ test('todo:contract states the single-step discipline and drops parallel wording
   assert.match(text, /verification evidence/i)
   assert.match(text, /add new items as `pending` at any time/i)
   assert.match(text, /3–8[^.]*guidance/i)
+  assert.match(text, /turn-scoped/i)
+  assert.match(text, /new turn starts from an empty list/i)
   assert.doesNotMatch(text, /genuinely finished together/i)
   assert.doesNotMatch(text, /parallel/i)
+})
+
+test('the first-write denial points at the empty list a new turn starts with', () => {
+  assert.match(TODO_DENY_TEXT[plugin.AUDIT_CODES.H5], /new turn starts from an empty list/i)
 })
 
 test('every machine-checkable contract rule maps to an audit code', () => {

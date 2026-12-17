@@ -57,7 +57,7 @@ export const TODO_CONTRACT_EXAMPLE = Object.freeze([
 export const TODO_CONTRACT_TEXT = [
   '## Todo discipline (todo_write)',
   '',
-  'Use `todo_write` for multi-step work only: aim for 3–8 independently verifiable items, one observable outcome each — that range is guidance, not a limit. Each call replaces the whole list: always send every item.',
+  'Use `todo_write` for multi-step work only: aim for 3–8 independently verifiable items, one observable outcome each — that range is guidance, not a limit. Each call replaces the whole list: always send every item. The list is turn-scoped: a new turn starts from an empty list — do not re-submit the list from a previous turn.',
   ...TODO_CONTRACT_RULES.map(rule => `- ${rule.text}`),
   '- Mark an item `completed` only with verification evidence (command output, test result, diff, file:line); if it is not verified, leave it `in_progress` and state what is missing.',
   '- Add new items as `pending` at any time; reword or delete pending or in_progress items when scope changes.',

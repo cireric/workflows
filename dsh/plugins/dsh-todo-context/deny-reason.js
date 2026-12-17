@@ -15,7 +15,7 @@ export const TODO_DENY_TEXT = Object.freeze({
   [AUDIT_CODES.H2]: 'A newly completed item must have been in_progress in the previous list.',
   [AUDIT_CODES.H3]: 'At most one item may be in_progress at a time.',
   [AUDIT_CODES.H4]: 'A completed item is immutable: it must remain with the same content and status.',
-  [AUDIT_CODES.H5]: 'A first write cannot contain a completed item.',
+  [AUDIT_CODES.H5]: 'A first write cannot contain a completed item: a new turn starts from an empty list.',
   [AUDIT_CODES.STRUCTURE]: 'The todos argument must be an array of {content, status} items with a valid status.',
 })
 
@@ -52,10 +52,13 @@ function cloneList(items) {
 }
 
 /**
- * The smallest repaired form of the attempted list that auditTodoWrite accepts:
+ * A legal repaired form of the attempted list that auditTodoWrite accepts:
  * it re-inserts immutable completed items, cannot complete on a first write,
  * only completes an item that was in_progress, keeps one newly completed item
- * and one in_progress item. Falls back to the previous list (a legal no-op).
+ * and one in_progress item. When the repair leaves no in_progress item and a
+ * pending item exists, the first pending item is promoted to in_progress so
+ * the suggestion follows the complete-current + set-next-in_progress path.
+ * Falls back to the previous list (a legal no-op).
  */
 export function legalNextWrite(prev, next) {
   const previous = Array.isArray(prev) ? prev.filter(isTodoItem) : []
@@ -87,6 +90,11 @@ export function legalNextWrite(prev, next) {
 
   const inProgress = candidate.filter(item => item.status === 'in_progress')
   for (const item of inProgress.slice(1)) item.status = 'pending'
+
+  if (inProgress.length === 0) {
+    const pending = candidate.find(item => item.status === 'pending')
+    if (pending !== undefined) pending.status = 'in_progress'
+  }
 
   if (auditTodoWrite(prev, candidate).verdict !== 'deny') return candidate
   return cloneList(previous)

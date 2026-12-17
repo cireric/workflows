@@ -134,6 +134,18 @@ test('deny reason carries code text, offending contents and count, current state
   }
 })
 
+test('after a bulk-completion denial the legal next write completes one item and starts the next', async () => {
+  const { preExecute, states } = await mount()
+  const session = {}
+  const prev = [todo('alpha', 'in_progress'), todo('beta', 'pending')]
+  states.set(session, { todos: prev, stepsSinceWrite: 1, lastWriteAudit: null })
+  const outcome = await attempt(preExecute, session, [todo('alpha', 'completed'), todo('beta', 'completed')])
+  assert.equal(outcome.decision.kind, 'deny')
+  const sample = legalNextFromReason(outcome.decision.reason)
+  assert.deepEqual(sample, [todo('alpha', 'completed'), todo('beta', 'in_progress')])
+  assert.equal(plugin.auditTodoWrite(prev, sample).verdict, 'allow')
+})
+
 test('a multi-rule denial reports every violation and the fixed-priority code (seq1026)', async () => {
   const { preExecute, states } = await mount()
   const session = {}
