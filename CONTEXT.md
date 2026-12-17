@@ -1,5 +1,7 @@
 # Agent System Prompts
 
+> 仓库级术语表。当前只覆盖 Agent 系统提示词这一领域；结构约定见 `docs/agents/skill-contract.md`。
+
 Agent 系统提示词的设计与优化——以 agents/researcher.md 和 agents/deepworker.md 为核心对象。
 
 ## Agents

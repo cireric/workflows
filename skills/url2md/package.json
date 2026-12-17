@@ -8,8 +8,8 @@
   },
   "scripts": {
     "check": "tsc --noEmit",
-    "test": "node --test --test-concurrency=1 test/*.test.ts",
-    "test:live": "URL2MD_LIVE=1 node --test --test-concurrency=1 test/live.test.ts",
+    "test": "node --test --test-concurrency=1 tests/*.test.ts",
+    "test:live": "URL2MD_LIVE=1 node --test --test-concurrency=1 tests/live.test.ts",
     "url2md": "node src/cli.ts"
   },
   "dependencies": {

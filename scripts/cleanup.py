@@ -9,32 +9,36 @@
 - 清除输出报表 (output/ 目录，--keep-days 可保留最近N天，--keep-output 可整体跳过)
 """
 
+from __future__ import annotations
+
 import os
 import shutil
 import stat
 import sys
+from collections.abc import Callable
 from datetime import datetime, timedelta
 from pathlib import Path
 
-if hasattr(sys.stdout, "reconfigure"):
-    sys.stdout.reconfigure(encoding="utf-8")
+_reconfigure = getattr(sys.stdout, "reconfigure", None)
+if callable(_reconfigure):
+    _reconfigure(encoding="utf-8")
 
 # rglob 扫描时跳过的目录（按路径分量精确匹配，避免误删 .venv 内文件/误入 .git）
 SKIP_DIR_PARTS = {".git", ".venv", ".opencode", ".omo"}
 
 
-def _force_write(path: str) -> None:
+def _force_write(path: str | Path) -> None:
     """清除只读属性（Windows 下删除只读文件/目录必需）."""
     os.chmod(path, stat.S_IWRITE)
 
 
-def _rmtree_onexc(func, target: str, _exc) -> None:
+def _rmtree_onexc(func: Callable[..., object], target: str | Path, _exc: BaseException) -> None:
     """shutil.rmtree 回调：清除只读属性后重试删除."""
     _force_write(target)
     func(target)
 
 
-def _delete_item(item: Path, dry_run: bool) -> tuple:
+def _delete_item(item: Path, dry_run: bool) -> tuple[bool, str | None]:
     """
     删除单个文件或目录.
 
@@ -190,7 +194,7 @@ def _print_results(deleted: list[str], kept: list[str], skipped: list[str], dry_
 
 def clean_project(
     keep_recent_days: int = 0, dry_run: bool = False, keep_output: bool = False
-):
+) -> None:
     """
     清理项目无用文件.
 

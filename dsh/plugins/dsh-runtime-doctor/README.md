@@ -122,7 +122,9 @@ npm test
 npm run check
 ```
 
-`npm test` 先执行 `npm run build`，再运行 `test/core.test.js` 与 `test/build.test.js`（Node 内置 test runner，进程内执行，避免测试沙箱的 spawn 限制）。
+`npm test` 先执行 `npm run build`，再运行 `tests/core.test.js` 与 `tests/build.test.js`（Node 内置 test runner，进程内执行，避免测试沙箱的 spawn 限制）。
+
+`lib/` 是 `npm run build` 生成的构建产物（来源：根目录 `index.js` + `index.d.ts` + `src/`），不要直接编辑。
 
 ## 已知边界
 

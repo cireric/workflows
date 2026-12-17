@@ -96,6 +96,6 @@ src/browser/        浏览器管理与页面访问检查
 src/platforms/      平台识别、选择器和专用提取逻辑
 src/extract/        DOM 处理与 Turndown Markdown 转换
 src/output/         去重、文件命名、元数据、图片和写入
-test/               自动化测试与 HTML 样本
+tests/              自动化测试与 HTML 样本
 evals/              Agent 评测用例与本地示例服务
 ```

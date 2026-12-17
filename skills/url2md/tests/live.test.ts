@@ -5,7 +5,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { crawlUrls } from '../src/app.ts'
 import { loadConfig } from '../src/config/load.ts'
-import { PLATFORMS } from '../src/platforms/registry.ts'
 
 const live = process.env.URL2MD_LIVE === '1'
 

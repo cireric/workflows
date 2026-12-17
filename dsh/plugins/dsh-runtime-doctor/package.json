@@ -40,8 +40,8 @@
   },
   "scripts": {
     "build": "node scripts/build.mjs",
-    "test": "npm run build && node test/core.test.js && node test/build.test.js",
-    "check": "npm run build && node --check lib/index.js && node --check lib/src/core/fs-safe.js && node --check lib/src/core/redact.js && node --check lib/src/core/report.js && node --check lib/src/core/zstd.js && node --check lib/src/core/compat.js && node --check lib/src/tools/plugin-check.js && node --check lib/src/tools/security-audit.js && node --check lib/src/tools/session-health.js && node --check scripts/build.mjs && node --check test/core.test.js && node --check test/build.test.js",
+    "test": "npm run build && node tests/core.test.js && node tests/build.test.js",
+    "check": "npm run build && node --check lib/index.js && node --check lib/src/core/fs-safe.js && node --check lib/src/core/redact.js && node --check lib/src/core/report.js && node --check lib/src/core/zstd.js && node --check lib/src/core/compat.js && node --check lib/src/tools/plugin-check.js && node --check lib/src/tools/security-audit.js && node --check lib/src/tools/session-health.js && node --check scripts/build.mjs && node --check tests/core.test.js && node --check tests/build.test.js",
     "prepare": "npm run build",
     "prepack": "npm run build"
   },

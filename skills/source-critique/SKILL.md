@@ -4,8 +4,6 @@ description: >
   来源批判方法论——评估 web 信息源的可信度，识别利益冲突、数据溯源断裂、样本偏差与证据强度不足。
   Use when collecting or citing web information sources, evaluating source credibility,
   or when research involves claims from external (non-code) sources.
-compatibility: opencode
-agent: researcher
 ---
 
 # SOURCE CRITIQUE

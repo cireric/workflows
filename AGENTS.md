@@ -1,6 +1,6 @@
 # AGENTS.md — Project Rules
 
-**项目上下文**：见 `README.md`（项目概述、工具链、开发命令、目录结构）。
+**项目上下文**：见 `README.md`（项目概述、目录地图、开发命令）；skill 目录约定见 `docs/agents/skill-contract.md`。
 
 本文档仅包含 agent 必须遵守的硬约束和规范。
 
@@ -23,7 +23,7 @@
 
 ## 约束
 
-- 修改 `agents/` 或 `skills/` 下的 Markdown 文件后，运行 `make test` 确认结构测试通过
+- 修改 `agents/`、`skills/`、`pi/skills/` 或 `dsh/skills/` 下的 Markdown 文件后，运行 `make test` 确认结构测试通过（`tests/test_skill_contract.py`）
 
 ## Agent skills
 

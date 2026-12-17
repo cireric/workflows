@@ -1,54 +1,67 @@
 # workflows
 
-AI Agent 工作流项目——设计自定义 agents / skills / commands 的 Python 脚本驱动框架。
+个人 AI Agent 资产库：集中保存自建的 skills、pi 扩展与提示词、dsh 插件，以及配套的方法论文档。
 
-## 运行环境
+## 三区
 
-- **Python 3.13** — 系统 Python (3.9) 不满足版本要求，Makefile 使用 `python3.13` 创建 venv
-- **必须使用 venv 虚拟环境** — 激活方式：`source .venv/bin/activate` 或通过 Makefile
-
-## 工具链
-
-| 用途 | 工具 | 配置位置 |
+| 区 | 位置 | 作用 |
 |---|---|---|
-| 包管理 / 依赖 | venv + pip | `pyproject.toml` |
-| 构建后端 | hatchling | `pyproject.toml [build-system]` |
-| Lint + Format | Ruff | `pyproject.toml [tool.ruff]` |
-| 类型检查 | mypy (strict) | `pyproject.toml [tool.mypy]` |
-| 测试 | pytest + pytest-asyncio | `pyproject.toml [tool.pytest]` |
-| Git hooks | pre-commit | `.pre-commit-config.yaml` |
-| 任务运行 | Makefile | `Makefile` |
+| 全局技能 | `skills/` | 跨 harness 共用的 Skill（`<name>/SKILL.md`） |
+| pi 专属 | `pi/` | pi coding agent 的配置、专属 skills / extensions / prompts |
+| dsh 专属 | `dsh/` | DeepSeek Harness 的专属 skills / plugins |
 
-## 开发命令
+同一内容只放一个区：先判断归属哪个 harness——pi 用 `pi/`、dsh 用 `dsh/`，两个 harness 都该用才放 `skills/`。
+
+## 目录地图
+
+```text
+skills/                     17 个全局 skill：SKILL.md + references/ scripts/ tests/ evals/ docs/
+pi/
+  AGENTS-pi.md              pi 全局指令
+  settings.json             模型 / packages / subagents 配置
+  mcp-adapter.json          MCP servers：context7 / grep / deepwiki
+  web-search.json           web 抓取策略
+  prompts/                  13 个 /command 提示词模板
+  skills/tool-routing/      1 个 pi 专属 skill
+  extensions/               pi-prompt-refiner、diff、pi-prefix-cache.ts 等
+  docs/                     prompts.md 使用指南 + templates/PLAN.md
+dsh/
+  AGENTS-dsh.md             dsh 全局指令
+  skills/                   4 个 dsh 专属 skill
+  plugins/                  3 个 dsh plugin（package.json + cordis.patch.yml）
+agents/                     researcher.md、deepworker.md
+docs/                       adr/（决策）、agents/（约定）、research/（本地笔记）
+scripts/                    cleanup.py
+tests/                      test_skill_contract.py（skill 目录结构校验）
+```
+
+## 关键入口
+
+- Skill 目录契约：`docs/agents/skill-contract.md`
+- 部署 / 挂载映射：`docs/deployment.md`
+- 项目硬约束：`AGENTS.md`
+- 术语表：`CONTEXT.md`
+- 决策记录：`docs/adr/`
+- pi 提示词使用指南：`pi/docs/prompts.md`
+
+## 开发与验证
 
 ```bash
-make install    # 创建 venv + 安装依赖 + 注册 pre-commit hooks
-make lint       # ruff check
-make format     # ruff format
-make typecheck  # mypy
-make test       # pytest
-make clean      # 清理 venv 和缓存
+make install         # 创建 .venv + 安装依赖 + 注册 pre-commit
+make test            # pytest：含 skill 结构契约测试
+make test-structure  # 只跑 skill 结构契约测试
+make lint            # ruff：覆盖 scripts/ 与 tests/ 的 Python
+make typecheck       # mypy：覆盖 scripts/ 与 tests/ 的 Python
+make format          # ruff format
 ```
 
-## 目录结构
+`make test` 运行 `tests/test_skill_contract.py`：每个 skill 目录必须有 `SKILL.md`，front matter 的 `name` 必须等于目录名且描述非空，三区之间 skill 名不得重复。Node 项目的测试在各自包内运行（如 `skills/url2md` 的 `npm test`）。
 
-```
-agents/       # Agent 定义（Markdown）
-commands/     # 命令定义
-docs/         # 文档、研究笔记、提示词模板
-  notes/
-  prompts/
-  research/
-scripts/      # Python 脚本
-skills/       # Skill 定义（每个 skill 一个目录，含 SKILL.md）
-tests/        # 测试
-```
+## 环境
 
-## 编码规范
+- **Python 3.13** — 通过 `make install` 创建 `.venv`（系统 Python 不满足要求）；所有 Python 脚本用 venv 运行
+- Node 依赖按包安装（`npm ci`），`node_modules/` 不入库
 
-- 类型注解完整 — 禁止 `Any`、`# type: ignore`
-- 错误处理可见 — 禁止空 `except` 块
-- 单文件不超过 250 行纯逻辑代码
-- 公共函数必须有 Google 风格 docstring
-- `from __future__ import annotations` 作为每个 Python 文件首行
-- TDD: 新模块先创建最小可导入骨架（签名 + `raise NotImplementedError`），再写测试，确保 Behavioral Red
+## 不在版本库内
+
+`docs/research/`、`.scratch/`、`.omo/`、`.venv/` 与各包 `node_modules/` 均为本地状态，按 `.gitignore` 忽略。

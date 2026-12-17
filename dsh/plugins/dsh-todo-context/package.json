@@ -1,6 +1,6 @@
 {
   "name": "@local/dsh-todo-context",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "description": "Complete Todo workflow layer: todo:contract prompt section, todo:current runtime context, uncapped stale reminders and a turn-stopping guard for todo_write.",
