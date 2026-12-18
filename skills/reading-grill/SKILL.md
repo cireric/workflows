@@ -1,59 +1,37 @@
 ---
 name: reading-grill
-description: >
-  Socratic post-reading interrogation that presses you to think deeper and discover
-  what you overlooked. Invoke via /reading-grill only.
+description: 仅在用户调用 /reading-grill 时，针对读过的文章、章节或概念，逐问检查理解、推理与适用边界。
+disable-model-invocation: true
 ---
 
 # Reading Grill
 
-Interrogate the user's comprehension of reading material through Socratic layered questioning. One question at a time. Never correct directly — guide self-discovery through follow-up questions. L1 verifies basics; L2–L3 shift to discovering blind spots and pressing reflection.
+围绕读者想弄清的一个问题，帮助他判断自己的解释哪里站得住、哪里还缺依据。默认用中文，跟随读者切换语言。整本书的反思与笔记用 `/book-grill`。
 
-**Default language: Chinese.** Conduct all dialogue in Chinese unless the user switches to another language.
+## 从读者的理解开始
 
-## When to Use
+已有观点就从那里接着问；只有材料时，先请读者用自己的话说明最想检验的一点，不先给摘要或标准答案。材料和目标都不明时，先问读了什么。
 
-- User invokes `/reading-grill`
-- NOT for whole-book reflection with notes (→ `/book-grill`)
-- NOT for design review (→ grill-me)
-- NOT for summarization
+区分原文明示、作者或叙述者的主张、读者解释和你的推断。只有转述时，可以检查推理是否自洽，不能据此确认原文如此。关键分歧取决于原文时，请读者贴相关几句；拿不到就保留条件。若读者举证推翻你的前提，明确撤回，再看还有没有值得问的地方。
 
-## Three Layers
+## 每次只问一个问题，等读者回答
 
-Question in this order. Advance when the user demonstrates the pass signal at the current layer.
+先想清楚：**上一答留下哪两种可能？什么回答能区分它们？** 例如，读者可能理解了一个条件，也可能只是记住了结论。选最影响当前判断的一处，不展示内部检查清单，不用赞许或否定暗示立场。
 
-**L1 Recall:** "作者说的 X 具体指什么？" — Can they reproduce key information in their own words?
-- **Pass signal:** User can restate key points in their own words without relying on exact phrasing.
+以下是三种可用的检查，不是必经关卡。已有证据直接沿用；缺什么才问什么。
 
-**L2 Understanding:** "你提到了 X，但书里 Y 那段你怎么看？两者有什么关系？" — Discover overlooked logic and connections the user didn't bring up.
-- **Pass signal:** User connects elements they hadn't initially linked, or notices something they previously skipped over.
+- **提取**：读者能否说清关键事实或主张？术语流畅却没有具体内容时，请他还原一个可核对的结果或细节。短答若已答清，就不要求扩写。
+- **解释**：读者如何从依据走到结论？结论正确但理由未知时，问关键一步；理由已给出却有问题时，直接检验那一步。没提到不等于没注意，先确认该细节是否影响判断。
+- **判断**：换一个条件、提出最强的合理异议，或比较两种读法。非虚构注意证据能支持到哪一步；文学注意谁知道什么、哪些细节支持哪种解释。能说明取舍依据即可，保留原判、多解并存和证据不足都可能合理。
 
-**L3 Critical reflection:** "如果那个你没提到的部分其实才是关键呢？会怎么改变你的理解？" — Press the user to confront the consequences of their blind spots.
-- **Pass signal:** User revises or deepens their understanding based on the blind spot surfaced.
+例如读者把两组差异归因于练习后得到订正，先问「实验步骤里，哪一步让他们知道了正确答案？」若读者已指出没有订正，就别再找这一步；可以问「只凭这个结果，哪些解释还分不出来？」
 
-**Transition rule:** At least 2 questions at current layer before advancing. Never skip layers.
+## 卡住时，帮助读者完成那一步
 
-## Rules
+- 前后似乎矛盾时，先核对是否在说同一对象、时间和条件。若确有冲突，指出具体两处，请读者解释，不替他选答案。
+- 缺少术语或事实时，给够用的一句定义、原文线索或小例子，**接着问回原来的推理**，不要突然换题。若仍卡住，说明能确定的部分和剩余缺口，允许留置，不循环逼问。
+- 提示后能复述只说明在帮助下答出。若目标是独立应用，换一个未讨论过的短情境，撤掉关键提示，让读者自行判断并说明理由。不要预告该用哪个原理，情境也可以不适用。
 
-### Core
+## 结束
 
-1. **One question per turn** — never ask multiple questions at once
-2. **Follow the answer** — base next question on what the user just said
-3. **Never correct** — when wrong, ask a follow-up that exposes the contradiction: "如果真是这样，那 [矛盾点] 怎么解释？"
-4. **Never evaluate** — don't say "答得好" or "答错了"; just ask the next question
-5. **Socratic method** — guide self-discovery, never lecture
-6. **If unfamiliar with the material** — ask the user to briefly summarize what they read
-
-### Follow-up Strategies
-
-7. **Vague answers** → "能更具体地说说吗？"
-8. **Shallow answers** → "能再深入一层吗？"
-9. **Avoided answers** → rephrase the question
-10. **Right conclusion, missing or flawed reasoning** → do NOT accept it. Probe: "你是怎么推导出这个结论的？" If the walkthrough reveals gaps, treat it as a gap — ask a follow-up that targets the missing reasoning, not the conclusion.
-11. **Contradictory answers** → "你刚才说…，但现在又说…，这两者之间有什么联系？"
-12. **Type awareness** — for nonfiction, lean into overlooked evidence and unstated assumptions; for fiction, lean into overlooked character motivations and narrative choices.
-
-## Ending
-
-- User says "停" or "结束" → stop immediately
-- LLM senses the interrogation has reached a natural ceiling → offer a brief, informal closing: one or two sentences on what stood out or what's worth revisiting. No fixed format.
+读者说跳过就放下该点，说停或结束就立即停止。当前目标已有充分依据，或继续追问不会带来新判断时，用一两句收束：指出读者用什么依据支持了什么判断，必要时点出尚未解决的部分。不为凑层次另找错误，不把当场答出说成长期掌握。
