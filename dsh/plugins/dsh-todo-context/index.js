@@ -3,7 +3,9 @@
  *
  * Three pieces around the official todo_write tool:
  *  - `todo:contract`: a system-prompt section with the todo discipline; it is
- *    contributed only when todo_write is in the step's visible tool set.
+ *    contributed only when todo_write is in the step's visible tool set and its
+ *    description is the single-active variant (parallel descriptions opt out of
+ *    the whole layer).
  *  - `todo:current`: a runtime-context contribution that re-presents the
  *    current list after todo/write (todo/write is not a surface event, so the
  *    model would otherwise only recall its original tool call), with
@@ -27,7 +29,7 @@ import { foldTodoContext, GUARD_SOURCE_KIND, initialTodoState, parseTodoState, T
 export { AUDIT_CODES, AUDIT_PRIORITY, auditTodoWrite } from './audit.js'
 
 export const name = 'dsh-todo-context'
-export const inject = ['systemPrompt', 'sessionProjections']
+export const inject = ['systemPrompt', 'sessionProjections', 'tools']
 
 const DEFAULT_STALE_AFTER_STEPS = 10
 const TODO_TOOL_NAME = 'todo_write'
@@ -77,7 +79,7 @@ export function staleReminderText(stepsSinceWrite, staleAfterSteps = DEFAULT_STA
 }
 
 /** Render the short context line; '' removes the contribution. */
-export function todoContextText(state, staleAfterSteps = DEFAULT_STALE_AFTER_STEPS) {
+export function todoContextText(state, staleAfterSteps = DEFAULT_STALE_AFTER_STEPS, parallel = false) {
   if (state === null || state === undefined) return ''
   const todos = Array.isArray(state.todos) ? state.todos : []
   if (todos.length === 0) return ''
@@ -95,7 +97,7 @@ export function todoContextText(state, staleAfterSteps = DEFAULT_STALE_AFTER_STE
   text += ` writeSeq: ${state.writeSeq}. Repeating the same list is a legal no-op.`
   text += '\n' + todos.map((item, index) => `${index + 1}. [${item?.status}] ${quote(item)}`).join('\n')
 
-  const stale = (inProgress > 0 || pending > 0)
+  const stale = (!parallel && (inProgress > 0 || pending > 0))
     ? staleReminderText(state.stepsSinceWrite, staleAfterSteps)
     : ''
   if (stale !== '') text += `\n${stale}`
@@ -132,13 +134,14 @@ export function todoToolDefinition(context) {
   }
 }
 
-/** Throw when the visible todo_write description still advertises parallel work. */
-export function assertSingleActiveDeployment(description) {
-  if (typeof description !== 'string' || !description.includes(PARALLEL_DESCRIPTION_MARK)) return
-  throw new Error(
-    'dsh-todo-context: the todo_write description still allows several in_progress items. '
-    + 'Set dsh-tool-todo.allowParallelInProgress: false in the deployment.',
-  )
+/** Whether the visible todo_write description advertises parallel work. */
+export function isParallelDescription(description) {
+  return typeof description === 'string' && description.includes(PARALLEL_DESCRIPTION_MARK)
+}
+
+/** Whether this execution's step admits the parallel todo_write description. */
+export function isParallelTodoExecution(exec) {
+  return isParallelDescription(todoToolDefinition({ toolSet: exec?.toolSet, scope: exec?.agent })?.description)
 }
 
 /**
@@ -176,6 +179,7 @@ export async function apply(ctx, config = {}) {
   // the state, stepsSinceWrite and lastWriteAudit stay untouched.
   ctx.on('tools/pre-execute', async (exec, next) => {
     if (exec.name !== TODO_TOOL_NAME) return next()
+    if (isParallelTodoExecution(exec)) return next()
     const session = exec.agent?.session
     const state = session === undefined || session === null ? null : todoContext.stateOf(session)
     const prev = Array.isArray(state?.todos) ? state.todos : []
@@ -193,7 +197,7 @@ export async function apply(ctx, config = {}) {
     text: (context) => {
       const definition = todoToolDefinition(context)
       if (definition === undefined) return ''
-      assertSingleActiveDeployment(definition.description)
+      if (isParallelDescription(definition.description)) return ''
       return TODO_CONTRACT_TEXT
     },
     interpolate: false,
@@ -208,7 +212,12 @@ export async function apply(ctx, config = {}) {
     text: (context) => {
       if (context.agent === undefined) return ''
       try {
-        return todoContextText(todoContext.stateOf(context.agent.session), staleAfterSteps)
+        const definition = todoToolDefinition(context)
+        return todoContextText(
+          todoContext.stateOf(context.agent.session),
+          staleAfterSteps,
+          isParallelDescription(definition?.description),
+        )
       } catch {
         // A malfunctioning context contribution must not break a model request.
         return ''
@@ -225,11 +234,14 @@ export async function apply(ctx, config = {}) {
   ctx.on('agent/turn-stopping', ({ agent }) => {
     if (agent === undefined || agent === null || typeof agent.steer !== 'function') return
     let state
+    let parallel
     try {
       state = todoContext.stateOf(agent.session)
+      parallel = isParallelDescription(ctx.tools?.get?.(TODO_TOOL_NAME, agent)?.description)
     } catch {
       return
     }
+    if (parallel) return
     if (state?.guardFired === true) return
     const text = todoGuardText(state)
     if (text === '') return

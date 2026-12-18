@@ -1,12 +1,12 @@
-# 部署前置：dsh-tool-todo 必须处于单步模式，与 todo:contract 的“至多一个 in_progress”同源。
-# 仍为并行模式时 todo_write 的 description 含 “several”，todo:contract 回显当前 step 的
-# description 时会显式抛错（见 index.js assertSingleActiveDeployment）。
+# standard 走单活跃纪律：dsh-tool-todo 的 allowParallelInProgress: false 让 todo_write description
+# 选择 “keep exactly one in_progress” 版本，与 todo:contract 的“至多一个 in_progress”同源。
+# 其它 preset（ptc / cordis / ops-ptc）的并行 description 由插件按 step 检测并整层退避，无需改配置。
 - id: tool-todo
   name: '@deepseek-ai/dsh-tool-todo'
   config:
     allowParallelInProgress: false
 
-# 部署前置（当前默认 preset）：web 的 standard preset 里的 tool-todo 行也要单步模式；
+# 默认 standard preset 的单步覆盖：web 的 standard preset 里的 tool-todo 行也要单步模式；
 # 该行由 web-app bundle 声明且默认为并行，本 bundle 后应用所以重述整份 config 并改 false。
 # 这是部署层 override：harness 升级后需对照 web-app/presets/standard.patch.yml 重新同步。
 - id: preset-standard
