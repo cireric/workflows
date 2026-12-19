@@ -263,3 +263,26 @@ test('the legal chain passes end to end and a no-op write is also passed through
   assert.deepEqual(noop.decision, { kind: 'allow' })
   assert.equal(noop.nextCalls, 1)
 })
+
+test('bulk-completion repair starts the earliest pending item rather than keeping a far-future attempted in_progress', async () => {
+  const { preExecute, states } = await mount()
+  const session = {}
+  const prev = [
+    todo('a', 'completed'), todo('b', 'completed'), todo('c', 'in_progress'),
+    todo('d', 'pending'), todo('e', 'pending'), todo('f', 'pending'),
+  ]
+  states.set(session, { todos: prev, stepsSinceWrite: 3, lastWriteAudit: null })
+  const attempted = [
+    todo('a', 'completed'), todo('b', 'completed'), todo('c', 'completed'),
+    todo('d', 'completed'), todo('e', 'completed'), todo('f', 'in_progress'),
+  ]
+
+  const outcome = await attempt(preExecute, session, attempted)
+  assert.equal(outcome.decision.kind, 'deny')
+  const sample = legalNextFromReason(outcome.decision.reason)
+  assert.deepEqual(sample, [
+    todo('a', 'completed'), todo('b', 'completed'), todo('c', 'completed'),
+    todo('d', 'in_progress'), todo('e', 'pending'), todo('f', 'pending'),
+  ])
+  assert.equal(plugin.auditTodoWrite(prev, sample).verdict, 'allow')
+})

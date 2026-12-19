@@ -66,6 +66,7 @@ export function legalNextWrite(prev, next) {
 
   const prevStatus = new Map(previous.map(item => [todoContentKey(item), item.status]))
   const candidate = cloneList(next)
+  const attemptedCompletions = candidate.filter(item => item.status === 'completed' && prevStatus.get(item.content) !== 'completed').length
 
   previous.forEach((item, index) => {
     if (item.status !== 'completed') return
@@ -87,6 +88,16 @@ export function legalNextWrite(prev, next) {
 
   const newlyCompleted = candidate.filter(item => item.status === 'completed' && prevStatus.get(item.content) !== 'completed')
   for (const item of newlyCompleted.slice(1)) item.status = prevStatus.get(item.content) ?? 'pending'
+
+  // A plural completion only reaches here after earlier pending items piled up.
+  // The attempted in_progress may point at a later item (the report in the
+  // recorded incident): reset an attempted new in_progress so the first pending
+  // item becomes the next actionable one below.
+  if (attemptedCompletions > 1) {
+    for (const item of candidate) {
+      if (item.status === 'in_progress' && prevStatus.get(item.content) !== 'in_progress') item.status = 'pending'
+    }
+  }
 
   const inProgress = candidate.filter(item => item.status === 'in_progress')
   for (const item of inProgress.slice(1)) item.status = 'pending'
