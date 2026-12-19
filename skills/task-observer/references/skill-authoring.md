@@ -1,23 +1,24 @@
-# Skill Authoring — taxonomy, licensing, confidentiality, editing rules
+# Skill Authoring — Taxonomy, Licensing, Confidentiality, Editing Rules
 
 Adapted from rebelytics/one-skill-to-rule-them-all (CC BY 4.0).
 
 Load this before creating any skill or making substantial changes to one.
 
-## Taxonomy in full
+**CLI convention:** `TOB` = `python3 <skill-dir>/scripts/task_observer.py`.
 
-**Open-source skills** are client-agnostic and methodology-driven.
-Recognise one: the methodology works across clients and contexts; no
-proprietary information is needed; other practitioners would find it
-valuable. Required elements: identifies itself as open-source; author
-attribution block; a licence statement; tool-agnostic language; built-in
-enforcement (see Pre-Flight Principle). Default to open-source when a skill
-could go either way — strip specifics and generalise.
+## Taxonomy in Full
+
+**Open-source skills** are client-agnostic and methodology-driven. Recognise
+one: the methodology works across clients and contexts; no proprietary
+information is needed; other practitioners would find it valuable. Required
+elements: identifies itself as open-source; author attribution block; a licence
+statement; tool-agnostic language; built-in enforcement (see Pre-Flight
+Principle). Default to open-source when a skill could go either way — strip
+specifics and generalise.
 
 **Internal skills** contain user/client/project specifics, personal
 preferences, or context only the user has. They identify themselves as
-internal, need no attribution or licence, and can be shorter and less
-formal.
+internal, need no attribution or licence, and can be shorter and less formal.
 
 ## The Pre-Flight Principle
 
@@ -37,12 +38,11 @@ that no re-read can catch.
 
 A skill should contain only content that changes the agent's behaviour at
 execution time. Move changelogs, credits beyond the author block, long
-backstories, and maintainer notes to supporting docs. Do NOT cut examples,
-anti-patterns, or worked scenarios — bare rules get violated more than rules
-with context. Test: would removing it change behaviour? Keep per-session
-rules in the skill body and episodic material in reference files loaded on
-demand — a skill loaded every session is fixed overhead and should be audited
-like one.
+backstories, and maintainer notes to supporting docs (`README.md` / `docs/`).
+Do NOT cut examples, anti-patterns, or worked scenarios — bare rules get
+violated more than rules with context. Test: would removing it change
+behaviour? Keep per-session rules in `SKILL.md` and episodic material in
+`references/` loaded on demand.
 
 ## Licensing
 
@@ -62,7 +62,7 @@ skills, consider MIT or Apache 2.0.
 **Feedback & Support:** [contact link or repo URL]
 ```
 
-## Confidentiality layers
+## Confidentiality Layers
 
 The open-source/internal boundary is a confidentiality boundary; enforce it
 in layers so any one catches what others miss:
@@ -82,29 +82,28 @@ in layers so any one catches what others miss:
    client. List every example and its fields; ask whether a reader with the
    author's public client list could map them.
 
-## Editing skills — always start from the live file
+## Editing Skills — Always Start from the Live File
 
-1. The live file is the authoritative source. Do not edit skill files in
-   place, in any environment — staging-only is what keeps the review safe.
-2. Always base edits on a fresh read of the live file — never a workspace
-   copy, prior draft, or memory.
-3. Before overwriting any staged/workspace copy, diff it against the live
-   file; if they differ, rebase your edits on the live version.
-4. Stage every update to `.omo/skill-updates/{date}/{skill-name}/` — the
-   FULL skill directory (SKILL.md plus references/, scripts/, assets/ where
-   present), never SKILL.md alone. Use the stage command:
+1. The live file is the authoritative source. Do not edit skill files in place
+   during review — staging-only is what keeps the review loop safe.
+2. Always base edits on a fresh read of the live file — never a stale copy or
+   memory.
+3. Stage the FULL skill directory (`SKILL.md` plus `references/`, `scripts/`,
+   `assets/` where present) into `.tob/skill-updates/{date}/{skill-name}/`:
    ```bash
-   venv-python skills/task-observer/scripts/task_observer.py stage <skill-path>
+   TOB stage init <skill-path>
    ```
-   In opencode: present the staged path and a change summary in chat.
-   Staging-only applies in every environment — it's the review loop's safety
-   property, not a filesystem constraint.
-5. Match process rigour to the change: complex/open-source/uncertain design
-   → use a structured skill-creation process; internal skills with
-   requirements already established in conversation → write directly,
-   flagging substantial changes for review.
+   Edit only the staged copy, then verify with:
+   ```bash
+   TOB stage diff <skill-path>
+   TOB stage validate <skill-path>
+   ```
+4. Present the staged path and diff summary in chat for human sign-off; once approved, promote safely with `TOB stage apply <skill-path>`.
+5. Match process rigour to the change: complex/open-source/uncertain design →
+   structured skill-creation process; internal skills with requirements already
+   established in conversation → write directly, flagging substantial changes.
 
-## Verifying relocations and restructures
+## Verifying Relocations and Restructures
 
 When content is relocated verbatim (splits into core + references, merges,
 restructures), verify with a two-tier check:
@@ -117,18 +116,20 @@ restructures), verify with a two-tier check:
    compression preferentially destroys enforcement machinery because it reads
    as redundancy.
 
-## New skills
+## New Skills
 
 Determine type early: open-source → strip and generalise; internal → include
 specifics freely; uncertain → default open-source and let the user add
-internal detail afterwards.
+internal detail afterwards. Follow the repository contract in
+`docs/agents/skill-contract.md` (`name` slug matches directory, non-empty
+`description`, tests in `tests/`).
 
-## Principle Propagation
+## Principle Propagation (Optional)
 
 When an observation's Principle applies to skills in general, log it with
-`Skill: All skills` and surface it; if the user approves, add it to
-`.omo/cross-cutting-principles.md`. That file is a mandatory checklist
-during any skill creation or regeneration.
+`Skill: All skills` and surface it. Promote approved principles either into the
+repo's contract doc (`docs/agents/skill-contract.md` / `AGENTS.md`) or, if used,
+an optional `cross-cutting-principles.md` inside the runtime `.tob/` directory:
 
 ```markdown
 # Cross-Cutting Principles

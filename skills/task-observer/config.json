@@ -1,7 +1,10 @@
 {
-  "observation_dir": ".omo/skill-observations",
+  "observation_dir": "~/.tob",
   "review_interval_days": 7,
   "default_type": "internal",
   "lock_timeout_seconds": 5,
-  "archive_after_days": 0
+  "archive_after_days": 1,
+  "keep_staged_versions": 2,
+  "observed_skills": ["coding-taste"],
+  "observed_skill_dirs": []
 }

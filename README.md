@@ -64,4 +64,4 @@ make format          # ruff format
 
 ## 不在版本库内
 
-`docs/research/`、`.scratch/`、`.omo/`、`.venv/` 与各包 `node_modules/` 均为本地状态，按 `.gitignore` 忽略。
+`docs/research/`、`.scratch/`、`.omo/`、`.tob/`、`.venv/` 与各包 `node_modules/` 均为本地状态，按 `.gitignore` 忽略。

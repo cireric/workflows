@@ -1,113 +1,124 @@
-# Comprehensive Review — manual trigger
+# Comprehensive Review — Manual Trigger
 
 Adapted from rebelytics/one-skill-to-rule-them-all (CC BY 4.0).
 
-Cross-checks all OPEN observations against all skills, propagates
-cross-cutting principles, and applies improvements that don't need user
-input. Triggered by the user via `/task-observer:review`.
+Cross-checks all OPEN observations against all skills, propagates cross-cutting
+principles, and stages approved improvements safely under `.tob/skill-updates/`.
+Triggered by the user via `/task-observer review`.
 
-## Approval policy
+**CLI convention:** `TOB` = `python3 <skill-dir>/scripts/task_observer.py` (runtime dir resolves `TASK_OBSERVER_DIR` > `./.tob/` > `~/.tob/`).
+
+## Approval Policy
 
 **Interactive (user present):** always present observations grouped by skill
-(number, title, one-sentence summary), flag judgment calls as "needs your
-input", and wait for blanket or selective approval before applying.
+(number, title, confidence, one-sentence summary), flag judgment calls as
+"needs your input", and wait for blanket or selective approval before editing.
 
-**Escalate without applying** when: (1) the observation proposes a NEW skill
-(naming/scope/type/licence need the user); (2) it removes or substantially
-restructures existing content; (3) it self-flags uncertainty; (4) two
-observations conflict.
+**Escalate without applying** when:
+1. The observation proposes a NEW skill (naming/scope/type/licence need the user).
+2. It removes or substantially restructures existing content.
+3. Its confidence is `low` (single unvalidated hunch — wait for recurrence).
+4. It self-flags uncertainty, or two observations conflict.
 
 ## Steps
 
-**Step 1 — archive and load.** Run archive first to move previously-resolved
-entries out:
+**Step 1 — archive and load.** Move previously resolved entries older than
+`archive_after_days` out of the active log:
+
 ```bash
-venv-python skills/task-observer/scripts/task_observer.py archive
+TOB archive
 ```
-Then read the observation log. Build the work queue from the structural
-identifiers: enumerate all `### Observation N:` headers, classify each
-entry's status. Treat a missing, blank, or non-ACTIONED/DECLINED status as
-OPEN. **Reconciliation guard:** assert that header count equals classified
-entry count. Also read all active cross-cutting principles. If no OPEN
-observations and no outstanding principles: report "no open observations",
-update the timestamp, and stop.
 
-**Step 2 — inventory skills.** List all skills (system prompt
-`<available_skills>` or the skills directory). Only user-owned custom skills
-can be updated. Observations targeting a system skill (read-only) are routed
-to a complementary user-owned `{system-skill}-extras` skill containing only
-the delta.
+Then read active `log.md` (and `cross-cutting-principles.md` if present — optional). Enumerate all
+`### Observation N:` headers and classify each entry's status. Treat missing,
+blank, or non-`ACTIONED`/`DECLINED` statuses as OPEN. **Reconciliation guard:**
+assert that header count equals classified entry count (cross-check with
+`TOB status`). If there are no OPEN observations and no outstanding principles:
+report "no open observations", run `TOB next-review`, and stop.
 
-**Step 3 — cross-check observations.** Evaluate every OPEN observation
-against every skill — not just the skill named in its header; Principles
-often generalise. Build skill → [relevant observations]. Present all and
-await approval.
+**Step 2 — inventory skills.** Run `TOB scope` first to get the configured
+owned-skill allowlist (from `observed_skills` / `observed_skill_dirs`). If
+unconfigured (`all skills`), enumerate user-owned custom skills from the repo's
+`skills/`, `pi/skills/`, `dsh/skills/`, or `<available_skills>`. Only user-owned
+custom skills can be updated; third-party/community skills outside scope are
+skipped (or routed to a complementary `{skill}-extras` candidate / `learnings`).
 
-**Step 4 — cross-check principles.** Flag every skill that doesn't yet
-comply with each active cross-cutting principle.
+**Step 3 — cross-check observations.** Evaluate every OPEN observation against
+every relevant skill — not just the skill named in its header; Principles often
+generalise. Present grouped findings and await user approval.
 
-**Step 5 — apply.** For each skill with approved items, produce an updated
-SKILL.md: integrate insights into the sections where they belong (never
-append an observations list at the bottom); preserve structure, voice, and
-attribution; place new rules where they logically live. Follow the editing
-rules in `references/skill-authoring.md` (live file as base, staging, diff).
+**Step 4 — cross-check principles (optional).** If `cross-cutting-principles.md`
+exists, flag any skill that does not yet comply with an active principle. (In
+small personal skill repos, repo-level `docs/agents/skill-contract.md` or
+`AGENTS.md` may serve as the single source instead.)
 
-**Step 6 — mark ACTIONED.** For each applied observation:
+**Step 5 — stage and apply.** For each skill with approved items:
+1. Initialize a clean staging copy from the live skill directory:
+   ```bash
+   TOB stage init <skill-path>
+   ```
+   (Refuses to overwrite an existing same-day staged copy unless `--force` is
+   explicitly passed.)
+2. Edit ONLY the staged files under `.tob/skill-updates/{date}/{skill-name}/`.
+   Integrate insights into the sections where they belong (never dump an
+   observations list at the bottom); preserve structure, voice, and attribution.
+   Follow `references/skill-authoring.md` for substantial changes.
+3. Inspect the full recursive diff against the live skill:
+   ```bash
+   TOB stage diff <skill-path>
+   ```
+
+**Step 6 — pre-delivery validation gate.** Run the automated gate on every
+staged skill before presenting:
+
 ```bash
-venv-python skills/task-observer/scripts/task_observer.py mark \
-  --number N --new-status ACTIONED --reason "Applied to [skill-name] (weekly review)"
+TOB stage validate <skill-path>
 ```
-The date is auto-filled by the script.
 
-**Step 7 — timestamp.**
+The gate checks: (1) valid YAML frontmatter (`name` matches directory slug,
+non-empty `description`); (2) every `references/`, `scripts/`, `assets/` path
+cited in `SKILL.md` exists in the staged copy; (3) no leftover build/OS
+artifacts (`__pycache__`, `.pyc`, `.DS_Store`). Fix any failure before delivery.
+
+**Step 7 — mark resolved and prune.** For each applied or declined observation:
+
 ```bash
-venv-python skills/task-observer/scripts/task_observer.py next-review
+TOB mark --number N --new-status ACTIONED --reason "Staged for [skill-name] (review)"
 ```
 
-**Step 8 — deliver and summarise.** Stage updated skills (see Delivery
-below), then present:
+Update the review timestamp and enforce the keep-two snapshot rule:
 
+```bash
+TOB next-review
+TOB stage prune
 ```
-## Weekly Skill Review Complete — [date]
 
-Updated skills ([N] observations, [N] principles applied):
+**Step 8 — deliver and apply on sign-off.** Report each staged path and its diff summary. Only after explicit user approval, promote a validated staged copy back to live (auto-backs up live to `.backups/`):
 
-**[skill-name]** — [1-sentence change summary]; observations #[N], #[N]
+```bash
+TOB stage apply <skill-path>
+```
+
+Summary format:
+
+```markdown
+## Skill Review Complete — [date]
+
+Staged skill updates ([N] observations, [N] principles applied):
+
+- **[skill-name]** → `.tob/skill-updates/[date]/[skill-name]/` — [1-sentence summary]; observations #[N], #[N]
 
 ### Observations Actioned
-[numbers and titles]
+- #[N]: [title]
 
-### Skipped (needs manual review)
-[items with reasons]
+### Skipped / Deferred (needs manual review or recurrence)
+- #[N]: [reason]
 ```
 
 ## Constraints
 
-- Don't modify observation entries beyond their status field.
-- Don't create new skills in a review — note candidates for the user to
-  action.
-- Unsure how to integrate an observation → skip it and say so in the summary.
-- Treat internal observations with the same rigour as open-source.
-
-## Delivering updated skills
-
-Stage each updated skill to `.omo/skill-updates/{date}/{skill-name}/` — the
-FULL skill directory (SKILL.md plus references/, scripts/, assets/ where
-present), never SKILL.md alone. Use the stage command:
-```bash
-venv-python skills/task-observer/scripts/task_observer.py stage <skill-path>
-```
-
-In opencode: report the staged path and a change summary in chat. Never write
-to the live skill directly — staging-only is a deliberate safety property
-(nothing goes live without the user's sign-off). For any skill with supporting
-files, zip the staged directory into a `.skill` bundle and present the bundle.
-
-**Pre-delivery gate** (run as the last step before presenting): (1) grep the
-staged SKILL.md body for `references/`, `scripts/`, `assets/` paths and fail
-if any referenced file is missing from the staged set; (2) for multi-file
-skills, fail if the artefact is bare file links rather than the `.skill`
-bundle. Sweep build artefacts before zipping.
-
-**Keep-two rule:** for any skill, keep only the two most recent date
-directories under `skill-updates/`; delete older ones.
+- Never modify observation entries beyond their `**Status:**` field (always via `TOB mark`).
+- Never create new skills during a review — list candidates for the user to initiate.
+- Unsure how to integrate an observation → skip it and explain why in the summary.
+- Never write directly to live skill files during review — always stage first, and run `TOB stage apply` only after explicit user sign-off.
+- Optional: if sharing a multi-file skill externally, zip the validated staged directory into a `.skill` archive after passing `TOB stage validate`.

@@ -48,6 +48,7 @@ Thumbs.db
 # Project-specific
 .opencode/
 .omo/
+.tob/
 .codegraph/
 docs/research/
 .scratch/
