@@ -112,7 +112,7 @@ test('write-hygiene text is gone from the module and from todo:current', () => {
   assert.doesNotMatch(text, /completed in one write/i)
 })
 
-test('the contract fails loud when the todo_write description still allows several in_progress items', async () => {
+test('todo:contract is omitted for the parallel todo_write description instead of throwing', async () => {
   const h = await mount()
   const section = h.sections.get('todo:contract')
   const contextFor = description => ({
@@ -120,9 +120,26 @@ test('the contract fails loud when the todo_write description still allows sever
     toolSet: { view: () => new Map([['todo_write', { name: 'todo_write', description }]]) },
   })
   const parallel = 'While work remains, keep the todos being worked on `in_progress`, several only when work runs in parallel. '
-  assert.throws(() => section.text(contextFor(parallel)), /allowParallelInProgress/)
+  assert.equal(section.text(contextFor(parallel)), '')
   const single = 'While work remains, keep exactly one todo `in_progress`. '
   assert.equal(section.text(contextFor(single)), plugin.TODO_CONTRACT_TEXT)
+  assert.equal(plugin.isParallelDescription(parallel), true)
+  assert.equal(plugin.isParallelDescription(single), false)
+})
+
+test('isParallelTodoExecution reads the step toolSet with the exact agent scope', () => {
+  const agent = {}
+  const parallel = { name: 'todo_write', description: '... several ...' }
+  assert.equal(plugin.isParallelTodoExecution({
+    agent,
+    toolSet: { view: scope => scope === agent ? new Map([['todo_write', parallel]]) : new Map() },
+  }), true)
+  assert.equal(plugin.isParallelTodoExecution({
+    agent,
+    toolSet: { view: () => new Map([['todo_write', { description: 'exactly one' }]]) },
+  }), false)
+  assert.equal(plugin.isParallelTodoExecution({ agent }), false)
+  assert.equal(plugin.isParallelTodoExecution({ agent, toolSet: { view: () => { throw new Error('no') } } }), false)
 })
 
 test('the deployment config sets dsh-tool-todo.allowParallelInProgress to false', async () => {

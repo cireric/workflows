@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as plugin from '../index.js'
 
-async function mount(config) {
+async function mount(config, options = {}) {
   let definition
   let contextDef
   let sectionDef
@@ -25,6 +25,7 @@ async function mount(config) {
       handlers.set(name, handler)
       return () => {}
     },
+    tools: options.tools,
   }
   await plugin.apply(ctx, config)
   return { definition, contextDef, sectionDef, states, handlers }
@@ -195,6 +196,19 @@ test('turn-stopping steers once per turn when the list still has an in_progress 
   drive({ type: 'todo/write', data: { todos } })
   handler({ agent, turn: 2 })
   assert.equal(steered.length, 2)
+})
+
+test('turn-stopping does not steer when the visible todo_write description is parallel', async () => {
+  const { definition, handlers, states } = await mount({}, {
+    tools: { get: name => name === 'todo_write'
+      ? { name, description: '... several only when work runs in parallel ...' }
+      : undefined },
+  })
+  const session = {}
+  states.set(session, definition.apply(null, { type: 'todo/write', data: { todos } }))
+  const steered = []
+  handlers.get('agent/turn-stopping')({ agent: { session, steer: message => { steered.push(message) } } })
+  assert.equal(steered.length, 0)
 })
 
 test('turn-stopping does not steer when the list is complete or empty', async () => {

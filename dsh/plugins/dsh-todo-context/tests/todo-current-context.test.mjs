@@ -89,6 +89,20 @@ test('a denied write leaves todo:current byte-identical and does not leak the de
   assert.doesNotMatch(before, /denied|not applied/i)
 })
 
+test('stale text is suppressed when the visible todo_write description is parallel', async () => {
+  const h = await mount()
+  const session = {}
+  h.drive(session, { type: 'todo/write', data: { todos: [todo('task a', 'in_progress'), todo('task b', 'pending')] } })
+  for (let index = 0; index < 10; index++) h.drive(session, { type: 'step/start', data: {} })
+  const context = h.contexts.get('todo:current')
+  const withDescription = description => context.text({
+    agent: { session },
+    toolSet: { view: () => new Map([['todo_write', { name: 'todo_write', description }]]) },
+  })
+  assert.doesNotMatch(withDescription('... several only when work runs in parallel ...'), /Todo list stale/)
+  assert.match(withDescription('... keep exactly one todo in_progress ...'), /Todo list stale/)
+})
+
 test('after an accepted write with pending work and no active item the context prompts todo_write', async () => {
   const h = await mount()
   const session = {}

@@ -227,6 +227,28 @@ test('every audit code has its own deny text and no deny text uses the plural co
   }
 })
 
+test('a parallel todo_write description skips the single-active audit gate', async () => {
+  const { preExecute } = await mount()
+  const session = {}
+  const agent = { session }
+  const parallel = { name: 'todo_write', description: '... several only when work runs in parallel ...' }
+  let nextCalls = 0
+  const decision = await preExecute(
+    {
+      name: 'todo_write',
+      arguments: { todos: [todo('alpha', 'in_progress'), todo('beta', 'in_progress')] },
+      agent,
+      toolSet: { view: scope => scope === agent ? new Map([['todo_write', parallel]]) : new Map() },
+    },
+    async () => {
+      nextCalls += 1
+      return { kind: 'allow' }
+    },
+  )
+  assert.deepEqual(decision, { kind: 'allow' })
+  assert.equal(nextCalls, 1)
+})
+
 test('the legal chain passes end to end and a no-op write is also passed through', async () => {
   const { preExecute, states, definition } = await mount()
   const session = {}
