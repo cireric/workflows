@@ -8,7 +8,7 @@
 
 import { auditTodoWrite, isTodoItem } from './audit.js'
 
-export const TODO_STATE_VERSION = 3
+export const TODO_STATE_VERSION = 4
 
 /** Message source kind that marks the turn-stopping guard's own steer. */
 export const GUARD_SOURCE_KIND = 'dsh-todo-context'
@@ -30,17 +30,23 @@ function auditViolationProblem(entry) {
   return null
 }
 
+function violationListProblem(entries, label) {
+  if (!Array.isArray(entries)) return `${label} must be an array`
+  for (const entry of entries) {
+    const problem = auditViolationProblem(entry)
+    if (problem !== null) return `${label}: ${problem}`
+  }
+  return null
+}
+
 function lastWriteAuditProblem(audit) {
   if (audit === null) return null
   if (!isPlainObject(audit)) return 'lastWriteAudit must be null or an object'
   if (!Number.isInteger(audit.newlyCompleted) || audit.newlyCompleted < 0) return 'lastWriteAudit.newlyCompleted must be a non-negative integer'
   if (!Number.isInteger(audit.completedFromPending) || audit.completedFromPending < 0) return 'lastWriteAudit.completedFromPending must be a non-negative integer'
-  if (!Array.isArray(audit.violations)) return 'lastWriteAudit.violations must be an array'
-  for (const entry of audit.violations) {
-    const problem = auditViolationProblem(entry)
-    if (problem !== null) return `lastWriteAudit.violations: ${problem}`
-  }
-  return null
+  const singleActive = violationListProblem(audit.singleActiveViolations, 'lastWriteAudit.singleActiveViolations')
+  if (singleActive !== null) return singleActive
+  return violationListProblem(audit.parallelSafeViolations, 'lastWriteAudit.parallelSafeViolations')
 }
 
 /** The initial ledger for a fresh session or a new turn. */
@@ -71,11 +77,20 @@ export function foldTodoContext(state, event) {
   const current = state === null || state === undefined ? initialTodoState() : state
   if (event.type === 'todo/write') {
     const todos = Array.isArray(event.data?.todos) ? event.data.todos : []
+    const singleActive = auditTodoWrite(current.todos, todos).details
+    const parallelSafe = auditTodoWrite(current.todos, todos, { parallel: true }).details
     return {
       ...current,
       todos,
       stepsSinceWrite: 0,
-      lastWriteAudit: auditTodoWrite(current.todos, todos).details,
+      // Policy-neutral ledger view: keep both audits so a write allowed by one
+      // policy is never mislabeled as a violation under another policy.
+      lastWriteAudit: {
+        newlyCompleted: singleActive.newlyCompleted,
+        completedFromPending: singleActive.completedFromPending,
+        singleActiveViolations: singleActive.violations,
+        parallelSafeViolations: parallelSafe.violations,
+      },
       writeSeq: current.writeSeq + 1,
     }
   }

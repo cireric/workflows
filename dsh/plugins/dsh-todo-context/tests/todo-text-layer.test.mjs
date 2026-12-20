@@ -1,9 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFile } from 'node:fs/promises'
 import * as plugin from '../index.js'
 import { TODO_DENY_TEXT } from '../deny-reason.js'
-import { mount } from './session-state-ledger.host.mjs'
+import { contextWith, mount } from './session-state-ledger.host.mjs'
 
 const todos = [
   { content: 'task a', status: 'in_progress' },
@@ -73,10 +72,10 @@ test('stale text is rendered in todo:current at 40 steps and stops after a write
   const session = {}
   await h.attempt(session, todos)
   for (let index = 0; index < 40; index++) h.drive(session, { type: 'step/start', data: {} })
-  const text = h.contexts.get('todo:current').text({ agent: { session } })
+  const text = h.contexts.get('todo:current').text(contextWith(session))
   assert.match(text, /at least 40 steps/)
   await h.attempt(session, todos)
-  const fresh = h.contexts.get('todo:current').text({ agent: { session } })
+  const fresh = h.contexts.get('todo:current').text(contextWith(session))
   assert.doesNotMatch(fresh, /Todo list stale/)
 })
 
@@ -104,7 +103,8 @@ test('write-hygiene text is gone from the module and from todo:current', () => {
     lastWriteAudit: {
       newlyCompleted: 2,
       completedFromPending: 1,
-      violations: [{ code: 'H1_NEWLY_COMPLETED', count: 2, contents: ['task a', 'task b'] }],
+      singleActiveViolations: [{ code: 'H1_NEWLY_COMPLETED', count: 2, contents: ['task a', 'task b'] }],
+      parallelSafeViolations: [],
     },
   }
   const text = plugin.todoContextText(state)
@@ -112,8 +112,8 @@ test('write-hygiene text is gone from the module and from todo:current', () => {
   assert.doesNotMatch(text, /completed in one write/i)
 })
 
-test('todo:contract is omitted for the parallel todo_write description instead of throwing', async () => {
-  const h = await mount()
+test('todo:contract is omitted for the parallel todo_write description under legacy auto policy', async () => {
+  const h = await mount({ parallelPolicy: 'auto' })
   const section = h.sections.get('todo:contract')
   const contextFor = description => ({
     scope: {},
@@ -129,23 +129,19 @@ test('todo:contract is omitted for the parallel todo_write description instead o
 
 test('isParallelTodoExecution reads the step toolSet with the exact agent scope', () => {
   const agent = {}
-  const parallel = { name: 'todo_write', description: '... several ...' }
+  const parallel = { name: 'todo_write', description: '... several only when work runs in parallel ...' }
   assert.equal(plugin.isParallelTodoExecution({
     agent,
     toolSet: { view: scope => scope === agent ? new Map([['todo_write', parallel]]) : new Map() },
   }), true)
   assert.equal(plugin.isParallelTodoExecution({
     agent,
-    toolSet: { view: () => new Map([['todo_write', { description: 'exactly one' }]]) },
+    toolSet: { view: () => new Map([['todo_write', { description: '... several ...' }]]) },
+  }), false)
+  assert.equal(plugin.isParallelTodoExecution({
+    agent,
+    toolSet: { view: () => new Map([['todo_write', { description: 'While work remains, keep exactly one todo `in_progress`.' }]]) },
   }), false)
   assert.equal(plugin.isParallelTodoExecution({ agent }), false)
   assert.equal(plugin.isParallelTodoExecution({ agent, toolSet: { view: () => { throw new Error('no') } } }), false)
-})
-
-test('the deployment config sets dsh-tool-todo.allowParallelInProgress to false', async () => {
-  const yaml = await readFile(new URL('../cordis.patch.yml', import.meta.url), 'utf8')
-  assert.match(yaml, /^- id: tool-todo\n[\s\S]*?allowParallelInProgress: false/m)
-  assert.match(yaml, /^- id: preset-standard\n[\s\S]*?allowParallelInProgress: false/m)
-  assert.doesNotMatch(yaml, /allowParallelInProgress: true/)
-  assert.doesNotMatch(yaml, /maxStaleReminders/)
 })

@@ -89,8 +89,8 @@ test('a denied write leaves todo:current byte-identical and does not leak the de
   assert.doesNotMatch(before, /denied|not applied/i)
 })
 
-test('stale text is suppressed when the visible todo_write description is parallel', async () => {
-  const h = await mount()
+test('stale text is suppressed for a parallel todo_write description under legacy auto policy', async () => {
+  const h = await mount({ parallelPolicy: 'auto' })
   const session = {}
   h.drive(session, { type: 'todo/write', data: { todos: [todo('task a', 'in_progress'), todo('task b', 'pending')] } })
   for (let index = 0; index < 10; index++) h.drive(session, { type: 'step/start', data: {} })

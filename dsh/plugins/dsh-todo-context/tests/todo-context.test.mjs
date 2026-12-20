@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as plugin from '../index.js'
+import { SINGLE_ACTIVE_DESCRIPTION, contextWith, toolSetWith } from './session-state-ledger.host.mjs'
 
 async function mount(config, options = {}) {
   let definition
@@ -8,7 +9,9 @@ async function mount(config, options = {}) {
   let sectionDef
   const states = new Map()
   const handlers = new Map()
+  const warnings = []
   const ctx = {
+    logger: { warn: (...args) => warnings.push(args.join(' ')) },
     sessionProjections: {
       register: async (def) => {
         definition = def
@@ -28,7 +31,7 @@ async function mount(config, options = {}) {
     tools: options.tools,
   }
   await plugin.apply(ctx, config)
-  return { definition, contextDef, sectionDef, states, handlers }
+  return { definition, contextDef, sectionDef, states, handlers, warnings }
 }
 
 const todos = [
@@ -44,7 +47,7 @@ test('registers a todo:contract section guarded by todo_write visibility', async
   assert.equal(sectionDef.interpolate, false)
   assert.equal(typeof sectionDef.text, 'function')
 
-  const visible = { scope: {}, toolSet: { view: () => new Map([['todo_write', {}]]) } }
+  const visible = { scope: {}, toolSet: toolSetWith(SINGLE_ACTIVE_DESCRIPTION) }
   const hidden = { scope: {}, toolSet: { view: () => new Map([['read_file', {}]]) } }
   assert.equal(sectionDef.text(visible), plugin.TODO_CONTRACT_TEXT)
   assert.equal(sectionDef.text(hidden), '')
@@ -69,7 +72,12 @@ test('folds todo/write into a state with a step counter, resets on turn/start, a
   assert.equal(written.stepsSinceWrite, 0)
   assert.equal(written.writeSeq, 1)
   assert.equal(written.guardFired, false)
-  assert.deepEqual(written.lastWriteAudit, { newlyCompleted: 0, completedFromPending: 0, violations: [] })
+  assert.deepEqual(written.lastWriteAudit, {
+    newlyCompleted: 0,
+    completedFromPending: 0,
+    singleActiveViolations: [],
+    parallelSafeViolations: [],
+  })
   const one = definition.apply(written, { type: 'step/start', data: {} })
   assert.equal(one.stepsSinceWrite, 1)
   const two = definition.apply(one, { type: 'step/start', data: {} })
@@ -121,7 +129,7 @@ test('stale text appears in the context at the threshold', async () => {
   const { contextDef, states } = await mount({ staleAfterSteps: 10 })
   const session = {}
   states.set(session, { todos, stepsSinceWrite: 10, lastWriteAudit: { newlyCompleted: 0, completedFromPending: 0 }, writeSeq: 0 })
-  const text = contextDef.text({ agent: { session } })
+  const text = contextDef.text(contextWith(session))
   assert.match(text, /Todo list stale: todo_write has not been called for at least 10 steps/)
   assert.match(text, /Call todo_write now/)
 })
@@ -172,7 +180,9 @@ test('todoGuardText names the in_progress item and is empty when nothing is acti
 })
 
 test('turn-stopping steers once per turn when the list still has an in_progress item', async () => {
-  const { definition, handlers, states } = await mount({ staleAfterSteps: 10 })
+  const { definition, handlers, states } = await mount({ staleAfterSteps: 10, guard: true }, {
+    tools: { get: name => name === 'todo_write' ? { name, description: SINGLE_ACTIVE_DESCRIPTION } : undefined },
+  })
   const handler = handlers.get('agent/turn-stopping')
   assert.equal(typeof handler, 'function')
   const session = {}
@@ -198,8 +208,19 @@ test('turn-stopping steers once per turn when the list still has an in_progress 
   assert.equal(steered.length, 2)
 })
 
-test('turn-stopping does not steer when the visible todo_write description is parallel', async () => {
+test('turn-stopping does not steer unless guard is explicitly enabled', async () => {
   const { definition, handlers, states } = await mount({}, {
+    tools: { get: name => name === 'todo_write' ? { name, description: SINGLE_ACTIVE_DESCRIPTION } : undefined },
+  })
+  const session = {}
+  states.set(session, definition.apply(null, { type: 'todo/write', data: { todos } }))
+  const steered = []
+  handlers.get('agent/turn-stopping')({ agent: { session, steer: message => { steered.push(message) } } })
+  assert.equal(steered.length, 0)
+})
+
+test('turn-stopping does not steer when the visible todo_write description is parallel', async () => {
+  const { definition, handlers, states } = await mount({ guard: true }, {
     tools: { get: name => name === 'todo_write'
       ? { name, description: '... several only when work runs in parallel ...' }
       : undefined },
@@ -212,7 +233,9 @@ test('turn-stopping does not steer when the visible todo_write description is pa
 })
 
 test('turn-stopping does not steer when the list is complete or empty', async () => {
-  const { handlers, states } = await mount({})
+  const { handlers, states } = await mount({ guard: true }, {
+    tools: { get: name => name === 'todo_write' ? { name, description: SINGLE_ACTIVE_DESCRIPTION } : undefined },
+  })
   const handler = handlers.get('agent/turn-stopping')
   const session = {}
   const steered = []

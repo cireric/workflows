@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as plugin from '../index.js'
+import { SINGLE_ACTIVE_DESCRIPTION, toolSetWith } from './session-state-ledger.host.mjs'
 import { TODO_DENY_TEXT, quoteTodoContent } from '../deny-reason.js'
 import { LEGAL_CHAIN, REPLAY_INITIAL, REPLAY_SEQ1026, REPLAY_SEQ122, REPLAY_SEQ209 } from './replay-fixtures.mjs'
 
@@ -8,11 +9,13 @@ const todo = (content, status) => ({ content, status })
 
 const LEGAL_NEXT_PREFIX = 'Legal next write (todo_write todos array): '
 
-async function mount() {
+async function mount(config = { audit: true }) {
   const states = new Map()
   const handlers = new Map()
+  const warnings = []
   let definition
   const ctx = {
+    logger: { warn: (...args) => warnings.push(args.join(' ')) },
     sessionProjections: {
       register: async (def) => {
         definition = def
@@ -30,19 +33,21 @@ async function mount() {
       return () => {}
     },
   }
-  await plugin.apply(ctx, {})
-  return { definition, states, preExecute: handlers.get('tools/pre-execute') }
+  await plugin.apply(ctx, config)
+  return { definition, states, warnings, preExecute: handlers.get('tools/pre-execute') }
 }
 
-async function attempt(preExecute, session, todos, name = 'todo_write') {
+async function attempt(preExecute, session, todos, name = 'todo_write', options = {}) {
   let nextCalls = 0
-  const decision = await preExecute(
-    { name, arguments: { todos }, agent: { session } },
-    async () => {
-      nextCalls += 1
-      return { kind: 'allow' }
-    },
-  )
+  const agent = { session }
+  const exec = { name, arguments: { todos }, agent }
+  if (options.toolSet !== null) {
+    exec.toolSet = options.toolSet ?? toolSetWith(SINGLE_ACTIVE_DESCRIPTION)
+  }
+  const decision = await preExecute(exec, async () => {
+    nextCalls += 1
+    return { kind: 'allow' }
+  })
   return { decision, nextCalls }
 }
 
@@ -93,7 +98,7 @@ test('every H1-H5 denial leaves todos, stepsSinceWrite and lastWriteAudit byte-i
     const state = {
       todos: scenario.prev,
       stepsSinceWrite: 7,
-      lastWriteAudit: { newlyCompleted: 0, completedFromPending: 0, violations: [] },
+      lastWriteAudit: { newlyCompleted: 0, completedFromPending: 0, singleActiveViolations: [], parallelSafeViolations: [] },
     }
     states.set(session, state)
     const before = JSON.stringify(state)
@@ -176,8 +181,8 @@ test('a state read failure fails the call loudly instead of bypassing the gate',
   await assert.rejects(() => attempt(preExecute, session, [todo('alpha', 'pending')]), /broken todo projection/)
 })
 
-test('todo_write without an owning session is still audited against the empty list', async () => {
-  const { preExecute } = await mount()
+test('todo_write without an owning session is still audited against the empty list when single-active is explicit', async () => {
+  const { preExecute } = await mount({ parallelPolicy: 'single-active', audit: true })
   let nextCalls = 0
   const decision = await preExecute(
     { name: 'todo_write', arguments: { todos: [todo('alpha', 'completed')] } },

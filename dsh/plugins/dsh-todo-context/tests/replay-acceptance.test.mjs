@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as plugin from '../index.js'
-import { mount, todo } from './session-state-ledger.host.mjs'
+import { contextWith, mount, todo } from './session-state-ledger.host.mjs'
 import {
   LEGAL_CHAIN,
   REPLAY_INITIAL,
@@ -109,7 +109,7 @@ test('stale reminders keep changing at 10/20/30/40 steps past the old 30-step cl
   const h = await mount()
   const session = {}
   assert.equal((await h.attempt(session, REPLAY_INITIAL)).decision.kind, 'allow')
-  const contextText = () => h.contexts.get('todo:current').text({ agent: { session } })
+  const contextText = () => h.contexts.get('todo:current').text(contextWith(session))
 
   const atBoundary = new Map()
   for (let step = 1; step <= 40; step++) {

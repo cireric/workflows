@@ -59,9 +59,12 @@ function violation(code, contents) {
  *
  * @param {Array<{content: string, status: string}> | null | undefined} prev
  * @param {unknown} next
+ * @param {{ parallel?: boolean }} [options] when `parallel` is true, single-active
+ *   rules H1 (one completion per write) and H3 (one in_progress) are relaxed
  * @returns {{ verdict: 'allow' | 'allow-noop', details: object } | { verdict: 'deny', code: string, details: object }}
  */
-export function auditTodoWrite(prev, next) {
+export function auditTodoWrite(prev, next, options = {}) {
+  const parallel = options?.parallel === true
   const previous = Array.isArray(prev) ? prev.filter(isTodoItem) : []
   const nextIsArray = Array.isArray(next)
   const nextItems = nextIsArray ? next : []
@@ -114,9 +117,9 @@ export function auditTodoWrite(prev, next) {
 
   const violations = [
     ...(firstWriteCompletedContents.length > 0 ? [violation(AUDIT_CODES.H5, firstWriteCompletedContents)] : []),
-    ...(newlyCompletedContents.length > 1 ? [violation(AUDIT_CODES.H1, newlyCompletedContents)] : []),
+    ...(!parallel && newlyCompletedContents.length > 1 ? [violation(AUDIT_CODES.H1, newlyCompletedContents)] : []),
     ...(completedFromPendingContents.length > 0 ? [violation(AUDIT_CODES.H2, completedFromPendingContents)] : []),
-    ...(inProgressContents.length > 1 ? [violation(AUDIT_CODES.H3, inProgressContents)] : []),
+    ...(!parallel && inProgressContents.length > 1 ? [violation(AUDIT_CODES.H3, inProgressContents)] : []),
     ...(changedCompletedContents.length > 0 ? [violation(AUDIT_CODES.H4, changedCompletedContents)] : []),
     ...(structureProblems.length > 0 ? [{ ...violation(AUDIT_CODES.STRUCTURE, structureContents), problems: structureProblems }] : []),
   ]

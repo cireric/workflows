@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as plugin from '../index.js'
-import { inboxSpliced, mount, todo } from './session-state-ledger.host.mjs'
+import { PARALLEL_DESCRIPTION, contextWith, inboxSpliced, mount, todo } from './session-state-ledger.host.mjs'
 
 const emptyState = () => ({
   todos: [],
@@ -31,8 +31,8 @@ test('todo ledger is per session and carries todos, stepsSinceWrite, lastWriteAu
   assert.equal(h.stateOf(a).stepsSinceWrite, 10)
   assert.equal(h.stateOf(b).stepsSinceWrite, 0)
 
-  const textA = h.contexts.get('todo:current').text({ agent: { session: a } })
-  const textB = h.contexts.get('todo:current').text({ agent: { session: b } })
+  const textA = h.contexts.get('todo:current').text(contextWith(a))
+  const textB = h.contexts.get('todo:current').text(contextWith(b))
   assert.match(textA, /at least 10 steps/)
   assert.doesNotMatch(textB, /stale/i)
   assert.match(textA, /"a1"/)
@@ -91,14 +91,24 @@ test('accepted writes bump writeSeq and reset stepsSinceWrite; denied writes lea
   assert.deepEqual(allowed.decision, { kind: 'allow' })
   assert.equal(h.stateOf(session).writeSeq, 2)
   assert.equal(h.stateOf(session).stepsSinceWrite, 0)
-  assert.deepEqual(h.stateOf(session).lastWriteAudit, { newlyCompleted: 1, completedFromPending: 0, violations: [] })
+  assert.deepEqual(h.stateOf(session).lastWriteAudit, {
+    newlyCompleted: 1,
+    completedFromPending: 0,
+    singleActiveViolations: [],
+    parallelSafeViolations: [],
+  })
 
   const noop = await h.attempt(session, [todo('a1', 'completed'), todo('a2', 'in_progress')])
   assert.deepEqual(noop.decision, { kind: 'allow' })
   assert.equal(h.stateOf(session).writeSeq, 3)
   assert.equal(h.stateOf(session).stepsSinceWrite, 0)
   assert.equal(noop.nextCalls, 1)
-  assert.deepEqual(h.stateOf(session).lastWriteAudit, { newlyCompleted: 0, completedFromPending: 0, violations: [] })
+  assert.deepEqual(h.stateOf(session).lastWriteAudit, {
+    newlyCompleted: 0,
+    completedFromPending: 0,
+    singleActiveViolations: [],
+    parallelSafeViolations: [],
+  })
 
   for (let index = 0; index < 4; index++) h.drive(session, { type: 'step/start', data: {} })
   const before = JSON.stringify(h.stateOf(session))
@@ -117,9 +127,24 @@ test('accepted writes bump writeSeq and reset stepsSinceWrite; denied writes lea
   assert.equal(h.stateOf(session).stepsSinceWrite, 5)
 })
 
-test('stateVersion is 3 and invalid or old persisted state reads back as the empty state without throwing', async () => {
+test('lastWriteAudit keeps separate single-active and parallel-safe violation views', async () => {
+  const h = await mount({ parallelPolicy: 'parallel-safe' }, { description: PARALLEL_DESCRIPTION })
+  const session = {}
+  await h.attempt(session, [todo('a', 'in_progress'), todo('b', 'in_progress')], { description: PARALLEL_DESCRIPTION })
+  const first = h.stateOf(session).lastWriteAudit
+  assert.equal(first.singleActiveViolations.some(entry => entry.code === plugin.AUDIT_CODES.H3), true)
+  assert.deepEqual(first.parallelSafeViolations, [])
+
+  await h.attempt(session, [todo('a', 'completed'), todo('b', 'completed')], { description: PARALLEL_DESCRIPTION })
+  const second = h.stateOf(session).lastWriteAudit
+  assert.equal(second.newlyCompleted, 2)
+  assert.equal(second.singleActiveViolations.some(entry => entry.code === plugin.AUDIT_CODES.H1), true)
+  assert.deepEqual(second.parallelSafeViolations, [])
+})
+
+test('stateVersion is 4 and invalid or old persisted state reads back as the empty state without throwing', async () => {
   const h = await mount()
-  assert.equal(h.definition.stateVersion, 3)
+  assert.equal(h.definition.stateVersion, 4)
 
   const good = {
     todos: [todo('a', 'pending')],
@@ -127,7 +152,8 @@ test('stateVersion is 3 and invalid or old persisted state reads back as the emp
     lastWriteAudit: {
       newlyCompleted: 1,
       completedFromPending: 0,
-      violations: [{ code: plugin.AUDIT_CODES.H1, count: 2, contents: ['a', 'b'] }],
+      singleActiveViolations: [{ code: plugin.AUDIT_CODES.H1, count: 2, contents: ['a', 'b'] }],
+      parallelSafeViolations: [],
     },
     guardFired: true,
     writeSeq: 5,
@@ -139,7 +165,8 @@ test('stateVersion is 3 and invalid or old persisted state reads back as the emp
     { ...emptyState(), todos: 'not-an-array' },
     { ...emptyState(), todos: [{ content: 42, status: 'pending' }] },
     { ...emptyState(), todos: [{ content: 'a', status: 'blocked' }] },
-    { ...emptyState(), lastWriteAudit: { violations: [null] } },
+    { ...emptyState(), lastWriteAudit: { newlyCompleted: 1, completedFromPending: 0, singleActiveViolations: [], parallelSafeViolations: [null] } },
+    { ...emptyState(), lastWriteAudit: { newlyCompleted: 1, completedFromPending: 0, singleActiveViolations: [] } },
     { ...emptyState(), lastWriteAudit: 'nope' },
     null,
     undefined,

@@ -60,7 +60,7 @@ function cloneList(items) {
  * the suggestion follows the complete-current + set-next-in_progress path.
  * Falls back to the previous list (a legal no-op).
  */
-export function legalNextWrite(prev, next) {
+export function legalNextWrite(prev, next, options = {}) {
   const previous = Array.isArray(prev) ? prev.filter(isTodoItem) : []
   if (!Array.isArray(next) || !next.every(isTodoItem)) return cloneList(previous)
 
@@ -107,7 +107,7 @@ export function legalNextWrite(prev, next) {
     if (pending !== undefined) pending.status = 'in_progress'
   }
 
-  if (auditTodoWrite(prev, candidate).verdict !== 'deny') return candidate
+  if (auditTodoWrite(prev, candidate, options).verdict !== 'deny') return candidate
   return cloneList(previous)
 }
 
@@ -126,7 +126,7 @@ function lineSafeJson(value) {
 }
 
 /** Render the reason for a denied todo_write from its audit verdict. */
-export function todoDenyReason(prev, next, verdict) {
+export function todoDenyReason(prev, next, verdict, options = {}) {
   const violations = verdict.details.violations
   const lines = ['todo_write denied — this write was not applied.']
   for (const entry of violations) {
@@ -137,6 +137,6 @@ export function todoDenyReason(prev, next, verdict) {
     }
   }
   lines.push(currentSummary(prev))
-  lines.push(`Legal next write (todo_write todos array): ${lineSafeJson(legalNextWrite(prev, next))}`)
+  lines.push(`Legal next write (todo_write todos array): ${lineSafeJson(legalNextWrite(prev, next, options))}`)
   return lines.join('\n')
 }

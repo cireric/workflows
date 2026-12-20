@@ -1,12 +1,24 @@
 import * as plugin from '../index.js'
 
 export const todo = (content, status) => ({ content, status })
+export const SINGLE_ACTIVE_DESCRIPTION = 'While work remains, keep exactly one todo `in_progress`. '
+export const PARALLEL_DESCRIPTION = 'While work remains, keep the todos being worked on `in_progress`, several only when work runs in parallel. '
+
+export function toolSetWith(description) {
+  return { view: () => new Map([['todo_write', { name: 'todo_write', description }]]) }
+}
+
+export function contextWith(session, description = SINGLE_ACTIVE_DESCRIPTION) {
+  return { agent: { session }, scope: {}, toolSet: toolSetWith(description) }
+}
+
 export const inboxSpliced = message => ({
   type: 'agent/inbox/spliced',
   data: { target: 'next-step', start: 0, inserted: [message] },
 })
 
-export async function mount() {
+// Legacy behavior tests call mount() without config and need gate/guard exercised.
+export async function mount(config = { audit: true, guard: true }, options = {}) {
   const cells = new Map()
   const handlers = new Map()
   const sections = new Map()
@@ -24,6 +36,9 @@ export async function mount() {
 
   const ctx = {
     logger: { warn: (...args) => warnings.push(args.join(' ')) },
+    tools: options.tools ?? { get: (name) => name === 'todo_write'
+      ? { name, description: options.description ?? SINGLE_ACTIVE_DESCRIPTION }
+      : undefined },
     sessionProjections: {
       register: async (def) => {
         definition = def
@@ -56,7 +71,7 @@ export async function mount() {
     },
   }
 
-  await plugin.apply(ctx, {})
+  await plugin.apply(ctx, config)
 
   const drive = (session, event) => {
     cells.set(session, definition.apply(stateOf(session), event))
@@ -64,9 +79,14 @@ export async function mount() {
     eventLog.get(session).push(event)
   }
   const eventsOf = session => eventLog.get(session) ?? []
-  const attempt = async (session, todos) => {
+  const attempt = async (session, todos, options = {}) => {
     const preExecute = handlers.get('tools/pre-execute')
     let nextCalls = 0
+    const agent = { session }
+    const exec = { name: options.name ?? 'todo_write', arguments: { todos }, agent }
+    if (options.toolSet !== null) {
+      exec.toolSet = options.toolSet ?? toolSetWith(options.description ?? SINGLE_ACTIVE_DESCRIPTION)
+    }
     const next = async () => {
       nextCalls += 1
       drive(session, { type: 'todo/write', data: { todos } })
@@ -74,7 +94,7 @@ export async function mount() {
     }
     const decision = preExecute === undefined
       ? await next()
-      : await preExecute({ name: 'todo_write', arguments: { todos }, agent: { session } }, next)
+      : await preExecute(exec, next)
     return { decision, nextCalls }
   }
   const dispose = () => {
