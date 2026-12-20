@@ -1,0 +1,82 @@
+[
+  {
+    "query": "我们现在只有本地文件存储，但 PM 提了一句年底可能要迁 S3。帮我设计并实现一下新的附件上传模块，我在犹豫要不要先抽一层 StorageBackend + Registry。",
+    "should_trigger": true
+  },
+  {
+    "query": "帮我看看刚写完的 git diff，我觉得为了拆函数引入的 SyncContext 有点怪，但又说不上来是不是过度设计。",
+    "should_trigger": true
+  },
+  {
+    "query": "billing/invoice.py 和 marketing/promo.py 里都有一段几乎一模一样的金额满 100 减 10 的逻辑，该不该抽成一个公共 helper？",
+    "should_trigger": true
+  },
+  {
+    "query": "我想把 Order 上现在的 is_paid, is_refunded, is_cancelled 三个布尔字段重构成一个状态模型，帮我评估下怎么建模更不容易写出非法状态。",
+    "should_trigger": true
+  },
+  {
+    "query": "看下 src/auth/middleware.py 和 src/auth/service.py，两边都在校验 token 合法性，我能不能把 service 里那段重复校验删了？",
+    "should_trigger": true
+  },
+  {
+    "query": "对比下两个导入 API 方案：A 是调用方显式控制 batch.commit()，B 是每条 append_and_commit() 少写一行代码。我们要求整批导入要么全成功要么全回滚。",
+    "should_trigger": true
+  },
+  {
+    "query": "帮我给 report_exporter.py 加个按部门和日期范围过滤的功能，顺便把接口设计得干净点，别破坏现有调用方。",
+    "should_trigger": true
+  },
+  {
+    "query": "这个 60 行的解析循环有人说太长了建议拆成 5 个私有方法，帮我从代码简化和可读性的角度评审下值不值得拆。",
+    "should_trigger": true
+  },
+  {
+    "query": "新接了一个第三方支付网关，团队在争论是直接加个配置项做运行时插件发现，还是先在 gateway.py 里写一个简单分发函数，帮我们做个取舍。",
+    "should_trigger": true
+  },
+  {
+    "query": "帮我做一次提交前的简化评审：这次 PR 改了 4 个文件加缓存回退逻辑，看看有没有引入多余抽象或吞掉关键错误的地方。",
+    "should_trigger": true
+  },
+  {
+    "query": "运行 pytest 报错 KeyError: 'user_id' 在 tests/test_login.py:42，帮我定位原因并修好。",
+    "should_trigger": false
+  },
+  {
+    "query": "帮我把 src/utils.py 用 ruff 格式化一下，顺便把导入顺序按标准库/第三方/本地排好。",
+    "should_trigger": false
+  },
+  {
+    "query": "帮我给 src/pricing.py 的 calculate_tax 函数补齐空列表和负数单价两个单元测试。",
+    "should_trigger": false
+  },
+  {
+    "query": "把 config.yaml 里的 timeout_seconds 从 10 改成 30，再帮我看下 git diff 确认只改了这一行。",
+    "should_trigger": false
+  },
+  {
+    "query": "解释一下 Python 里 dataclass(frozen=True) 和 NamedTuple 在内存占用和继承上的区别。",
+    "should_trigger": false
+  },
+  {
+    "query": "这个接口在压测下 P99 延迟飙到 800ms，帮我用 cProfile 找出性能瓶颈并优化 SQL 查询。",
+    "should_trigger": false
+  },
+  {
+    "query": "帮我查一下这个 PR 里有没有 SQL 注入或 XSS 漏洞，重点看 user_input 拼接查询的地方。",
+    "should_trigger": false
+  },
+  {
+    "query": "把整个项目的英文 docstring 翻译成中文，代码逻辑一行不要动。",
+    "should_trigger": false
+  },
+  {
+    "query": "帮我写一个一次性 bash 脚本，把 /var/log/app/*.log 里昨天的 500 错误按 URL 聚合统计出来。",
+    "should_trigger": false
+  },
+  {
+    "query": "检查下我们的 Makefile 和 GitHub Actions CI 配置为什么在 Python 3.13 下安装依赖失败。",
+    "should_trigger": false
+  }
+]

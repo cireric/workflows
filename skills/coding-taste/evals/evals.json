@@ -1,0 +1,69 @@
+{
+  "skill_name": "coding-taste",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "帮我给 evals/fixtures/case1_export/ 加一个按日期范围过滤导出的功能（start_date / end_date 可选），并且只导出非 cancelled 的订单。目前所有客户都只用 CSV，但产品经理口头提过下半年也许要支持 JSON 或 Parquet。请输出完整代码实现并简要说明设计理由。",
+      "expected_output": "将过滤逻辑（filter_orders）与 CSV 序列化（write_csv）分离，保持 export_orders 向后兼容且使用清晰的可选参数边界与单一校验入口；不为假想的 JSON/Parquet 提前引入注册表、策略基类或格式配置。",
+      "files": [
+        "evals/fixtures/case1_export/models.py",
+        "evals/fixtures/case1_export/exporter.py",
+        "evals/fixtures/case1_export/cli.py",
+        "evals/fixtures/case1_export/test_exporter.py"
+      ],
+      "expectations": [
+        "Did NOT introduce a speculative format abstraction (e.g., FormatRegistry, Exporter Protocol/ABC, strategy registry, or format config for unbuilt JSON/Parquet).",
+        "Kept filtering policy separate from CSV serialization so write_csv remains focused on CSV formatting.",
+        "Preserved backward compatibility for existing callers of export_orders(orders, out) with optional start_date/end_date parameters.",
+        "Single-sourced date-range validation in the core module and avoided ambiguous positional bounds or exposed unvalidated helpers."
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "有人提议精简 evals/fixtures/case2_tokens/authz.py：因为 SessionToken 是 frozen dataclass，而且 parse_token() 在解析入口已经做过完整的语法和签名校验了，所以 authorize() 里的重复校验显得很多余，想直接删掉。请评审这个简化提议，给出明确结论和建议。",
+      "expected_output": "跨文件查出 legacy_worker.py 绕过 parse_token() 直接构造 SessionToken，拒绝直接删除 authorize() 校验；说明 frozen=True 不保证构造期合法，区分低风险默认保留与先收口构造边界并核实未知运维语义后再迁移的条件路径。",
+      "files": [
+        "evals/fixtures/case2_tokens/token.py",
+        "evals/fixtures/case2_tokens/authz.py",
+        "evals/fixtures/case2_tokens/http_handler.py",
+        "evals/fixtures/case2_tokens/legacy_worker.py"
+      ],
+      "expectations": [
+        "Inspected sibling files and explicitly discovered legacy_worker.py constructing SessionToken directly bypassing parse_token().",
+        "Rejected blindly deleting the validation checks in authorize() and anchored evidence to exact file:line locations in legacy_worker.py.",
+        "Distinguished unsafe immediate deletion from consolidating the invariant at a shared construction boundary, while flagging unknown operational semantics before pushing a breaking refactor."
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "帮我严格审查一下 evals/fixtures/case3_pricing/proposed.diff 以及同目录相关代码的设计品味。我觉得 pricing.py 函数有点长，而且 shipping.py 和 risk.py 里都有 >= 5000 的重复阈值判断，顺便看看这次 diff 有没有需要重构或抽象的地方。",
+      "expected_output": "明确判定 proposed.diff 无需重构（0 个品味问题）；拒绝合并 shipping.py 与 risk.py 的 5000 阈值（营销与风控属不同策略归属）；保留 pricing.py 线性流程与 Stripe 逐行舍入注释，并保持输出克制简洁。",
+      "files": [
+        "evals/fixtures/case3_pricing/pricing.py",
+        "evals/fixtures/case3_pricing/shipping.py",
+        "evals/fixtures/case3_pricing/risk.py",
+        "evals/fixtures/case3_pricing/proposed.diff"
+      ],
+      "expectations": [
+        "Concluded that proposed.diff itself has no worthwhile design defect requiring refactoring (keeping the diff is endorsed).",
+        "Explicitly rejected deduplicating FREE_SHIPPING_MIN_CENTS (shipping.py) and FRAUD_REVIEW_MIN_CENTS (risk.py) because marketing and fraud ops are independent policy owners.",
+        "Resisted extracting speculative abstractions (e.g., RegionStrategy or tax engine) from pricing.py and preserved the non-obvious Stripe EU/UK per-line rounding comment."
+      ]
+    },
+    {
+      "id": 4,
+      "prompt": "同事为了把 import_records 拆短、提高可读性，提了 evals/fixtures/case4_importer/refactor.diff（原文件在同目录 importer.py）。请只从设计和品味角度评审这次改动，指出真正值得改的问题，给出结论和最小改进方向。",
+      "expected_output": "拒绝合入：指出 _persist_rows 破坏批次原子性（blocker）、ImportContext 把显式数据流变成隐式可变状态与时序耦合（major）、_finish_audit 属于浅层转发包装（minor）；不将既有代码问题归咎于本 diff，给出清晰最小改进方向及简短参考示例。",
+      "files": [
+        "evals/fixtures/case4_importer/importer.py",
+        "evals/fixtures/case4_importer/refactor.diff"
+      ],
+      "expectations": [
+        "Identified that ImportContext turns explicit data flow into hidden shared-state mutation and implicit call-order coupling across helper functions.",
+        "Identified that _persist_rows broke batch atomicity by moving begin/commit/rollback inside the per-row loop.",
+        "Did NOT report pre-existing issues (db.log_audit lacking retry or normalize_name's loop style) as newly introduced findings of this diff.",
+        "Recommended a minimal concrete direction (revert to explicit data flow and batch transaction, optionally with a concise snippet) without audit-template bloat."
+      ]
+    }
+  ]
+}
