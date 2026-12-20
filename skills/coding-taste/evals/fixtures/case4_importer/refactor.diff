@@ -1,5 +1,5 @@
 diff --git a/importer.py b/importer.py
-index 1111111..2222222 100644
+index 67ff89b..d66941b 100644
 --- a/importer.py
 +++ b/importer.py
 @@ -1,6 +1,6 @@
@@ -10,7 +10,7 @@ index 1111111..2222222 100644
  from typing import Protocol
 
 
-@@ -18,6 +18,14 @@ class ParsedRow:
+@@ -27,6 +27,14 @@ class ParsedRow:
      amount: int
 
 
@@ -23,8 +23,9 @@ index 1111111..2222222 100644
 +
 +
  def normalize_name(raw: str) -> str:
+     """Normalize whitespace and capitalize each word in a raw name."""
      parts = raw.strip().split(" ")
-@@ -28,27 +36,41 @@ def normalize_name(raw: str) -> str:
+@@ -37,27 +45,36 @@ def normalize_name(raw: str) -> str:
      return " ".join(cleaned)
 
 
@@ -41,11 +42,19 @@ index 1111111..2222222 100644
              raise ValueError(f"invalid row at index {idx}")
 -        parsed.append(ParsedRow(name=name, amount=amount))
 -        total_amount += amount
+-
+-    db.begin()
+-    try:
+-        for item in parsed:
+-            db.insert_record(item.name, item.amount)
+-        db.commit()
+-    except Exception:
+-        db.rollback()
+-        raise
 +        ctx.parsed.append(ParsedRow(name=name, amount=amount))
 +        ctx.total_amount += amount
 +
-
--    db.begin()
++
 +def _persist_rows(ctx: ImportContext) -> None:
 +    for item in ctx.parsed:
 +        ctx.db.begin()
@@ -55,10 +64,12 @@ index 1111111..2222222 100644
 +        except Exception:
 +            ctx.db.rollback()
 +            raise
-+
+
 +
 +def _finish_audit(ctx: ImportContext) -> None:
-+    # Emit audit summary after commit
+     # Emit audit summary after commit
+-    db.log_audit(len(parsed), total_amount)
+-    return len(parsed)
 +    ctx.db.log_audit(len(ctx.parsed), ctx.total_amount)
 +
 +
@@ -69,14 +80,3 @@ index 1111111..2222222 100644
 +    _persist_rows(ctx)
 +    _finish_audit(ctx)
 +    return len(ctx.parsed)
--    try:
--        for item in parsed:
--            db.insert_record(item.name, item.amount)
--        db.commit()
--    except Exception:
--        db.rollback()
--        raise
--
--    # Emit audit summary after commit
--    db.log_audit(len(parsed), total_amount)
--    return len(parsed)

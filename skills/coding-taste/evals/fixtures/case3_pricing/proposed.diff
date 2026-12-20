@@ -1,8 +1,8 @@
 diff --git a/pricing.py b/pricing.py
-index 8a1b2c3..9d4e5f6 100644
+index 0044c1d..ca04d4e 100644
 --- a/pricing.py
 +++ b/pricing.py
-@@ -31,10 +31,10 @@ def calculate_checkout_total(
+@@ -32,8 +32,8 @@ def calculate_checkout_total(
      if region == "US":
          return discounted
 
@@ -13,5 +13,3 @@ index 8a1b2c3..9d4e5f6 100644
          # rounding on the order subtotal fails reconciliation on multi-item invoices.
          tax_total = 0
          for item in items:
-             line_gross = item.unit_cents * item.quantity
-             line_after_discount = line_gross - (line_gross * coupon_percent) // 100

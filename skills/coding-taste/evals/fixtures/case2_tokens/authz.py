@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from token import ALLOWED_SCOPES, SessionToken, compute_sig
+from session_token import ALLOWED_SCOPES, SessionToken, compute_sig
 
 
 def authorize(token: SessionToken, required_scope: str) -> bool:

@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 
 from authz import authorize
-from token import SessionToken
+from session_token import SessionToken
 
 
 def process_queued_job(raw_message: str) -> bool:

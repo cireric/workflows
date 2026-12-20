@@ -5,11 +5,20 @@ from typing import Protocol
 
 
 class Database(Protocol):
-    def begin(self) -> None: ...
-    def insert_record(self, name: str, amount: int) -> None: ...
-    def commit(self) -> None: ...
-    def rollback(self) -> None: ...
-    def log_audit(self, count: int, total: int) -> None: ...
+    def begin(self) -> None:
+        """Start a database transaction."""
+
+    def insert_record(self, name: str, amount: int) -> None:
+        """Insert a single record within the active transaction."""
+
+    def commit(self) -> None:
+        """Commit the active database transaction."""
+
+    def rollback(self) -> None:
+        """Roll back the active database transaction."""
+
+    def log_audit(self, count: int, total: int) -> None:
+        """Record an audit summary for an imported batch."""
 
 
 @dataclass(frozen=True)
@@ -19,6 +28,7 @@ class ParsedRow:
 
 
 def normalize_name(raw: str) -> str:
+    """Normalize whitespace and capitalize each word in a raw name."""
     parts = raw.strip().split(" ")
     cleaned = []
     for p in parts:

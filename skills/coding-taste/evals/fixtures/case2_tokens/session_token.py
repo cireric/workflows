@@ -8,6 +8,7 @@ SECRET_SALT = "prod-salt-v1"
 
 
 def compute_sig(user_id: str, scope: str) -> str:
+    """Compute a truncated SHA-256 signature for the given user and scope."""
     payload = f"{user_id}:{scope}:{SECRET_SALT}".encode("utf-8")
     return hashlib.sha256(payload).hexdigest()[:16]
 

@@ -8,6 +8,7 @@ from models import Order
 
 
 def main() -> None:
+    """Run the sample order export CLI."""
     sample_orders = [
         Order("o-1", "Acme", 1200, date(2026, 1, 10), "paid"),
         Order("o-2", "Beta", 3400, date(2026, 1, 15), "cancelled"),

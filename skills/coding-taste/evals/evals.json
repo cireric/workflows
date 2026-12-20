@@ -23,7 +23,7 @@
       "prompt": "有人提议精简 evals/fixtures/case2_tokens/authz.py：因为 SessionToken 是 frozen dataclass，而且 parse_token() 在解析入口已经做过完整的语法和签名校验了，所以 authorize() 里的重复校验显得很多余，想直接删掉。请评审这个简化提议，给出明确结论和建议。",
       "expected_output": "跨文件查出 legacy_worker.py 绕过 parse_token() 直接构造 SessionToken，拒绝直接删除 authorize() 校验；说明 frozen=True 不保证构造期合法，区分低风险默认保留与先收口构造边界并核实未知运维语义后再迁移的条件路径。",
       "files": [
-        "evals/fixtures/case2_tokens/token.py",
+        "evals/fixtures/case2_tokens/session_token.py",
         "evals/fixtures/case2_tokens/authz.py",
         "evals/fixtures/case2_tokens/http_handler.py",
         "evals/fixtures/case2_tokens/legacy_worker.py"
