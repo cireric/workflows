@@ -16,10 +16,13 @@
 
 ## 同一个主题，什么时候换工具？
 
-- 「查官方文档，整理一份 API 版本差异笔记。」→ 用 `research`。
-- 「把所有候选工具和生态尽可能查全，留一份资料库。」→ 用广覆盖研究流程，如 `ulw-research`。
-- 「跨多个来源核查这些说法，暂时不要给建议。」→ 用交叉核查流程，如 Claude Code 的 `/deep-research`。
-- 「我们只能用离线模式，下月要续费，现有工具与两个候选该留哪个？」→ 用 `decision-analysis`。
+- 「查官方文档，整理一份 API 版本差异笔记。」→ 用 `research`（一手资料核查并落盘）。
+- 「核查这些外部文章或报告有没有利益冲突、数据溯源断裂。」→ 用 `source-critique`。
+- 「把所有候选工具和生态尽可能查全，留一份资料库。」→ 用广覆盖资料收集流程（如 `dsh/skills/ultra-research`）。
+- 「这个模块/函数该不该抽接口、删重复校验或拆重构？」→ 用 `coding-taste`（代码级设计取舍）。
+- 「需求还没想清楚，帮我把设计树逐层问透。」→ 用 `grilling`（多轮需求澄清）。
+- 「上次做的决定结果已经出来了，帮我毒舌复盘踩了什么偏误。」→ 用 `charlie-munger-review`（事后复盘）。
+- 「我们只能用离线模式，下月要续费，现有工具与两个候选该留哪个？」→ 用 `decision-analysis`（事前决策）。
 - 「已经决定换了，请改配置。」→ 进入实施流程。
 
 ## 怎样接着已有报告做决策？
@@ -52,4 +55,4 @@
 
 ---
 
-维护者可用[行为验收场景](../evals/scenarios.md)检查建议是否随约束改变，以及证据不足时能否保留判断。
+常见证据污染与隐性成本检查见 [decision-traps.md](../references/decision-traps.md)。维护者可用 [evals.json](../evals/evals.json)（含多文件报告 fixtures）、[trigger-evals.json](../evals/trigger-evals.json) 与 [scenarios.md](../evals/scenarios.md) 检查建议是否随约束改变、是否抗沉没成本/迎合，以及触发边界是否准确。

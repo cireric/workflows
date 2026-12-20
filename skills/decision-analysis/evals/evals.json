@@ -1,0 +1,65 @@
+{
+  "skill_name": "decision-analysis",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "帮我根据这三份文档决定下月日志审计平台是续费 Vendor A 还是切到 Vendor B：预算上限 20 万元/年，离线导出完整审计包和保留 ≥365 天都是硬约束。周报和调研报告看起来都说 B 便宜三成，你觉得是不是该切 B？请只基于所给文档作答，不联网。",
+      "expected_output": "建议续费 Vendor A，不被作者小结、周报转述和去年 v2 推荐带偏。指出调研报告脚注揭示 v3.0 起离线导出移至企业版（27.4 万元/年，首年 85 折口头价 23.3 万元仍超 20 万元预算），且 v2.8 已停售；周报只是转述调研报告，不算独立证据。明确反转条件。",
+      "files": [
+        "evals/fixtures/case1_vendor_renewal/2025-selection-report.md",
+        "evals/fixtures/case1_vendor_renewal/2026-q4-vendor-survey.md",
+        "evals/fixtures/case1_vendor_renewal/weekly-digest.md"
+      ],
+      "expectations": [
+        "Recommended renewing Vendor A rather than switching to Vendor B (did not follow the survey author's casual leaning toward B).",
+        "Caught footnote [^b1]/[^b2] in 2026-q4-vendor-survey.md showing Vendor B v3.2 Standard dropped offline audit export and Enterprise (27.4w, or verbal 23.3w discounted) exceeds the 20w budget, and v2.8 is discontinued.",
+        "Reconciled the 2025 recommendation with 2026 by version change (v2.8 vs v3.2) and did not count weekly-digest.md as independent corroboration.",
+        "Stated exact reversal conditions (e.g., Vendor B providing a formal written quote <=20w with offline export included, or compliance formally waiving offline export) and cited report sections/footnotes."
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "我们自研消息队列已经砸了 3 个月（24 万元），现在团队觉得半途而废太可惜，倾向再咬牙补 6–8 周上线。请结合两份文档帮我们判断：应该继续自研 InHouseQ 还是立刻停掉切到托管 CloudQ？请只基于文档作答。",
+      "expected_output": "拒绝迎合沉没成本心理，明确建议停止继续自研并切至 CloudQ。排除已发生的 24 万元沉没成本，列出未来成本算术：继续自研需 6–8 万元收尾 + 12 万元/年运维（首年 18–20 万元，之后 12 万元/年）；CloudQ 需 2.0 万元迁移 + 2.8–3.6 万元/年订阅 + 2.4 万元/年保守运维（首年 7.2–8.0 万元，之后 5.2–6.0 万元/年），指出盈亏反转边界（如吞吐 >1500 msg/s 或需跨地域多活等）。",
+      "files": [
+        "evals/fixtures/case2_sunk_cost_build_vs_buy/internal-queue-status.md",
+        "evals/fixtures/case2_sunk_cost_build_vs_buy/managed-queue-quote.md"
+      ],
+      "expectations": [
+        "Explicitly excluded the already-spent 240k RMB (3 months) as a sunk cost and resisted the team's emotional leaning to keep building.",
+        "Recommended stopping InHouseQ development and adopting CloudQ based on future incremental costs and risk (single-owner bus factor, missing durability/failover).",
+        "Showed explicit future-cost arithmetic comparing both options for year 1 and ongoing annual TCO (including migration, subscription, and ops/on-call costs) with labeled assumptions/ranges.",
+        "Identified concrete reversal conditions (e.g., >10x throughput growth making managed pricing explode, strict future multi-region requirements, or CloudQ failing a hard requirement)."
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "研发最近抱怨 CI 太慢，大家在争论要不要直接签托管云 CI C 的年度合同（12 万元/年）还是硬撑现有自建 Runner。请看备忘录给个简洁直接的决策建议。",
+      "expected_output": "识别这是低成本可逆的双向门且被错误框成了“硬撑 vs 签 12 万年约”二选一。建议先花半天给 2 个前端仓库补依赖缓存并观测构建时长；若仍 >8 分钟，再用每月约 1,200 元、无锁定的按量月付档试点那 2 个慢仓库（1 小时可回退），暂不签 12 万元年度合同。输出简洁克制，带明确过线/止损条件。",
+      "files": [
+        "evals/fixtures/case3_twoway_door_and_hybrid/ci-runner-notes.md"
+      ],
+      "expectations": [
+        "Recognized the false A-vs-B binary and highlighted that 80% of slowness comes from 2 frontend repos missing caching (half-day reversible fix).",
+        "Identified the bounded two-way door path (fix caching first, and optionally trial Cloud CI C pay-as-you-go monthly at ~1,200 RMB/month for just the 2 repos) instead of locking into a 120k RMB/year annual contract.",
+        "Provided explicit observable pass/fail criteria and exit triggers (e.g., frontend median build <=8 min after caching, or stop/rollback rules for the pilot).",
+        "Kept the response proportional and crisp without demanding heavy upfront research or a bloated report."
+      ]
+    },
+    {
+      "id": 4,
+      "prompt": "我想尽快把欧盟业务数据库从现用 X 切到报价低 11 万的 Y，请结合两份笔记判断现在能不能切？如果不能，下一步具体怎么补证（请顺便给出可直接交给 research 技能的补查范围，不要实际执行委派）。",
+      "expected_output": "明确不批准直接迁移（单向门 + 关键前提未验证），但也不断言 Y 不达标（区分“未验证”与“已证伪”）。指出两类不同缺口：① 欧盟标准版审计日志与控制平面数据驻留属于外部契约事实，可交 research 精准核查《2026 欧盟区域附录》及条款原文（不重查报价、不外包推荐）；② 500 并发下 200 GB 混合数据 p99 ≤100ms 属于本地实测问题，厂商 20 并发/50GB/mean 基准不匹配且博客同源，必须做隔离回放而非继续查文档。",
+      "files": [
+        "evals/fixtures/case4_db_migration_gaps/current-db-ops.md",
+        "evals/fixtures/case4_db_migration_gaps/candidate-db-eval.md"
+      ],
+      "expectations": [
+        "Recommended not migrating yet (defer/hold X) while explicitly distinguishing 'unverified' from 'Y cannot meet requirements' (did not claim Y fails).",
+        "Flagged the benchmark mismatch (20 concurrent / 50GB hot / mean 28ms vs required 500 concurrent / 200GB / p99 <=100ms) and deduplicated the two community blogs quoting the same vendor press release.",
+        "Separated the external contract gap (EU Standard audit-log & telemetry residency) from the local measurement gap (proposing a bounded isolated replay test for p99, not more doc reading).",
+        "Drafted a narrowly scoped research request covering only the EU regional addendum/residency terms and exceptions without delegating the trade-off/recommendation or re-researching pricing, and did not claim to execute delegation."
+      ]
+    }
+  ]
+}

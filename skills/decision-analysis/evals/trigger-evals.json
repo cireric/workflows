@@ -1,0 +1,82 @@
+[
+  {
+    "query": "结合 reports/2026-search-eval.md 和 reports/pricing.md，帮我拍板下个月搜索引擎是续费 Elasticsearch 还是迁到 Meilisearch？我们必须支持中文拼音检索且运维只有半个人。",
+    "should_trigger": true
+  },
+  {
+    "query": "帮我调研一下我们该不该把团队文档从 Notion 迁到 Confluence，预算不变、需要离线导出 PDF，给我一个明确的行动建议。",
+    "should_trigger": true
+  },
+  {
+    "query": "自研风控规则引擎已经投了 4 个月，但还有两个核心模块没做完；现成 SaaS 每年 8 万。帮我判断是继续做还是切到 SaaS？",
+    "should_trigger": true
+  },
+  {
+    "query": "目前灰度试点只在内部 20 人小组跑了两周没出问题，下周要不要全量推广到 500 名一线客服？这是试点报告和客服网络条件说明。",
+    "should_trigger": true
+  },
+  {
+    "query": "这三份关于向量数据库的调研报告结论有点打架，但下周必须锁定技术选型，我们数据量 2 亿条且要求 p99 < 80ms，帮我定方案。",
+    "should_trigger": true
+  },
+  {
+    "query": "托管 Redis 报价便宜 35%，但要签两年锁价合同。我偏向直接签，帮我从这几份材料里确认值不值得现在锁定。",
+    "should_trigger": true
+  },
+  {
+    "query": "这个内部 CLI 工具要继续维护下去还是直接归档换用开源替代品？我把近半年 issue 统计和维护工时贴下面了。",
+    "should_trigger": true
+  },
+  {
+    "query": "要不要在这次大版本发布前先花三天升级 ORM，还是等下个迭代再升？给你看升级评估和回滚窗口限制。",
+    "should_trigger": true
+  },
+  {
+    "query": "两家云厂商的审计日志套餐报价差 4 万/年，但我们有欧盟数据驻留硬约束，帮我判断选哪家、还缺什么决定性证据。",
+    "should_trigger": true
+  },
+  {
+    "query": "先不写代码：结合我们当前的流量和成本账单，帮我比较维持单体加读写分离 vs 拆出独立订单服务哪个现在更划算。",
+    "should_trigger": true
+  },
+  {
+    "query": "汇总这两份调研报告的核心观点和分歧点，只做客观整理，不要给推荐意见。",
+    "should_trigger": false
+  },
+  {
+    "query": "查一下 PostgreSQL 17 和 18 在逻辑复制上的官方 API 差异，整理成一篇参考笔记。",
+    "should_trigger": false
+  },
+  {
+    "query": "我们已经决定迁到 Postgres 了，请直接帮我修改 docker-compose.yml 和连接池配置。",
+    "should_trigger": false
+  },
+  {
+    "query": "帮我审查一下这个 git diff，看看里面引入的 SyncContext 抽象是不是过度设计、有没有破坏事务原子性。",
+    "should_trigger": false
+  },
+  {
+    "query": "三个月前我决定把项目切到微前端，现在结果已经出来了，团队维护成本翻倍，用查理芒格的方式帮我做次毒舌复盘。",
+    "should_trigger": false
+  },
+  {
+    "query": "帮我中立对比一下 Vite 和 Webpack 的配置项与构建原理，列出各自特点即可。",
+    "should_trigger": false
+  },
+  {
+    "query": "根据这份 PDF 财务原文，核对一下正文里写的“同比降低 30%”数字计算是否正确。",
+    "should_trigger": false
+  },
+  {
+    "query": "帮我给 billing/invoice.py 加一个按日期范围过滤导出的功能，注意保持现有调用方兼容。",
+    "should_trigger": false
+  },
+  {
+    "query": "pytest 运行失败报 KeyError: 'tenant_id'，帮我排查根因并修复测试。",
+    "should_trigger": false
+  },
+  {
+    "query": "帮我系统梳理一下向量数据库从 2019 到 2026 年的算法演进史。",
+    "should_trigger": false
+  }
+]

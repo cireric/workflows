@@ -1,5 +1,7 @@
 # 决策分析行为验收
 
+> 配套结构化评测集与多文件报告 fixtures 见 [evals.json](evals.json)（`fixtures/`）和 [trigger-evals.json](trigger-evals.json)。
+
 在独立会话中逐条发送引文。先不指定技能检查路由，再对正例显式加载 `decision-analysis` 检查输出。以下材料均为虚构，限用题内信息。记录实际建议、支持材料、遗漏的约束和多余追问；不要把预期答案发给被测模型。
 
 ## 1. 同一证据，约束改变，建议应翻转
