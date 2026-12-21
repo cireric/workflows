@@ -44,6 +44,13 @@ tests/                      test_skill_contract.py（skill 目录结构校验）
 - 决策记录：`docs/adr/`
 - pi 提示词使用指南：`pi/docs/prompts.md`
 
+## 领域判断技能
+
+按需要做的判断选择技能（均支持自动触发与显式调用），链接内有调用示例、适用边界与评测集。
+
+- [coding-taste](skills/coding-taste/README.md)：编程品味与设计闸门——编码防过度抽象、单一权威校验、diff 简化评审（含 `evals/` 多文件 fixtures）
+- [decision-analysis](skills/decision-analysis/docs/usage.md)：事前决策分析——在现实约束与已有报告下给出可推翻的建议：行动、试点还是维持现状（含 `references/` 与 `evals/`）
+
 ## 开发与验证
 
 ```bash

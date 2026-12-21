@@ -14,16 +14,17 @@ install: ## Create venv and install dependencies
 setup: install ## Alias for install
 
 lint: ## Run ruff linter
-	$(VENV)/bin/ruff check .
+	$(VENV)/bin/ruff check . skills/github-to-skill/scripts skills/github-to-skill/tests
 
 format: ## Run ruff formatter
 	$(VENV)/bin/ruff format .
 
-typecheck: ## Run mypy type checker (scripts + tests)
+typecheck: ## Run mypy type checker (scripts + tests + github-to-skill)
 	$(VENV)/bin/mypy
+	MYPYPATH=skills/github-to-skill/scripts $(VENV)/bin/mypy skills/github-to-skill/scripts/_provenance.py skills/github-to-skill/scripts/_validators.py skills/github-to-skill/scripts/_scaffold.py skills/github-to-skill/scripts/skill_checks.py skills/github-to-skill/tests/test_checks.py
 
-test: ## Run pytest (includes skill structure contract tests)
-	$(VENV)/bin/pytest
+test: ## Run pytest (includes skill structure contract and github-to-skill tests)
+	$(VENV)/bin/pytest tests skills/github-to-skill/tests
 
 test-structure: ## Run skill structure contract tests only
 	$(VENV)/bin/pytest tests/test_skill_contract.py
