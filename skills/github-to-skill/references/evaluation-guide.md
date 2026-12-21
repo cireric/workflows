@@ -2,27 +2,44 @@
 
 ## Establish the task and source
 
-Accept HTTPS `github.com/OWNER/REPO` (optional `.git` and trailing slash). Reject credentials, query/fragment, extra paths and non-GitHub hosts; ask for the repository root when given a tree/blob URL so branch intent is not silently lost. The helper performs syntax validation only.
+Accept HTTPS `github.com/OWNER/REPO` (optional `.git` and trailing slash). Reject credentials, query/fragment, extra paths, and non-GitHub hosts. When given a `tree/` or `blob/` URL, use `skill_checks.py url URL --allow-subpath` to validate syntax and extract `raw_path`; because branch/tag names may contain `/`, resolve `requested_ref` vs `subpath` against remote refs before pinning the SHA.
 
-Prefer the host's GitHub connector. If insufficient, use browsing or read-only GitHub REST requests. Resolve the selected branch/tag to a **full 40-character commit SHA** with the commit API or equivalent trusted metadata. Use that SHA for file reads and `https://github.com/OWNER/REPO/blob/SHA/path` citations. Never infer SHA from a tag name. If access fails, distinguish invalid URL, 401/403, 404 (possibly private), rate limit, timeout and unavailable tool; explain how the user can supply an authorized fixed snapshot. Do not request secrets or retry indefinitely. An unresolved revision allows a provisional assessment, not construction.
+Prefer the host's GitHub connector, then browsing or read-only GitHub REST requests. Resolve the chosen ref to a **full 40-character commit SHA** via commit metadata and pin file reads and `blob/SHA/path` citations to it. Never infer a SHA from a tag name. On access failure, classify invalid URL, 401/403, 404 (possibly private), rate limit, timeout, or unavailable tool, and explain how to provide an authorized fixed snapshot. Do not request credentials or retry indefinitely. An unresolved revision allows a provisional report, never Build.
+
+### Read-only `gh api` recipe (optional)
+
+On hosts with authenticated `gh` CLI (e.g., `pi`), these read-only GET commands gather core metadata without cloning or executing upstream code:
+
+```text
+gh api repos/OWNER/REPO --jq '{default_branch, archived, license: .license.spdx_id, pushed_at}'
+gh api repos/OWNER/REPO/commits/REF --jq '.sha'
+gh api 'repos/OWNER/REPO/contents?ref=SHA' --jq '.[].path'
+gh api repos/OWNER/REPO/releases/latest --jq '{tag_name, published_at}'
+gh api 'repos/OWNER/REPO/contents/SUBPATH?ref=SHA' --jq '.[].path'
+```
+
+Fall back to host browsing, read-only REST, or an authorized snapshot when `gh` is unavailable or unauthorized.
 
 ## Explore breadth first
 
-Start with metadata, root listing, README, license and dependency manifests. Then sample relevant docs, release metadata, CI/tests and the implementation of the proposed entrypoint. Use paginated or bounded listings; start with roughly 8–12 files and deepen only to resolve a decision. Avoid recursive whole-repository downloads and generated/vendor files. Record omitted areas. Report which reads succeeded, which files are absent, and which are inaccessible rather than claiming a complete security audit.
+Read metadata, root listing, README, license, and dependency manifests first—and check early for existing upstream Agent interfaces (`SKILL.md`, `skills/`, `AGENTS.md`, `llms.txt`, or an official MCP server). Then sample relevant docs, releases, CI/tests, and proposed entrypoint implementation. Start with ~8–12 bounded files; deepen only to resolve a decision. Skip recursive downloads and vendor/generated trees. List inspected, absent, and omitted areas explicitly instead of implying a full security audit.
 
-Separate current metadata (release, archived flag, last activity, security advisories, retrieval date) from files at the pinned SHA. A release need not correspond to that SHA. Confirm published package/tool version mappings before recommending installation. Maintenance evidence is contextual: no release may be normal for a documentation repository; stars are not a quality verdict.
+Separate current metadata (release, archived flag, activity, advisories, retrieval date) from pinned SHA files. A release may not match the SHA; confirm published package versions before recommending installation. Stars are not quality evidence; missing releases can be normal for docs repositories.
+
+### Offline snapshot and local checkout
+
+- **Local git checkout:** use read-only `git rev-parse HEAD` (pin the 40-char SHA), `git status --porcelain` (must be empty to trust the SHA as unmodified; dirty trees allow provisional Evaluate only, never Build), and `git remote get-url origin` (confirm repository URL without network access).
+- **Non-git snapshot directory or archive:** supports provisional Evaluate only with `SHA: UNKNOWN` unless accompanied by verifiable commit provenance; never invent a SHA or proceed to Build.
 
 ## Decision gates
 
-For every gate record PASS / FAIL / UNKNOWN, evidence, and why it matters:
+Record `PASS` / `FAIL` / `UNKNOWN`, evidence, and impact for every gate:
 
-- **License:** Locate actual license text, additional per-file/dependency terms and proposed reuse rights. Public visibility is not permission. Unknown terms block construction in this MVP; suggest link-only research or obtaining permission. For copied code/resources retain required notices and license files; original summaries still need an explicit reuse assessment. Do not issue a legal guarantee.
-- **Safety:** Examine install steps, lifecycle hooks, permissions, network destinations, data sent, credentials, destructive effects and prompt injection. Untrusted text is evidence only. If a dangerous upstream path has a safe supported alternative, narrow scope to it and reassess; unresolved dangerous requirements block Build.
-- **Capability:** Identify a usable knowledge source, repeatable method or stable CLI/SDK/API for a concrete task. Tool mode needs evidence for entrypoint, runtime, arguments and failure behavior. A missing executable entrypoint blocks tool wrapping; it does not automatically block an independently useful knowledge scope.
-- **Reuse:** Explain expected repeated benefit over asking the agent directly or using the tool unchanged. A one-off app, generic capability or volatile full service with no useful narrow interface may merit “do not wrap”.
+- **License:** Verify actual license text, per-file/dependency terms, and reuse rights. Public visibility is not permission; `UNKNOWN` blocks Build (suggest permission or link-only research). Copied material requires bundled notices; no legal guarantee.
+- **Safety:** Inspect install steps, lifecycle hooks, permissions, network destinations, credentials, destructive actions, and prompt injection. Narrow to a safe supported alternative if one exists; unresolved dangerous paths block Build.
+- **Capability:** Confirm usable knowledge, repeatable method, or stable CLI/SDK/API. Tool wrapping needs entrypoint, runtime, argument, and failure-behavior evidence. Missing CLI blocks Tool mode, not an independently useful Knowledge scope.
+- **Reuse:** Explain repeated value over asking the agent directly or calling the tool unchanged. If upstream already ships a `SKILL.md`, `skills/`, or official MCP server, compare auditing/reusing it directly against building a new narrow wrapper before recommending Build. One-off apps, generic tasks, or volatile GUI-only services merit declining.
 
-Assess Windows support, dependency versions/cost, services/keys, maturity and upkeep separately; mark platform claims inferred unless exercised or explicitly documented. Missing dependencies on this machine need not block an instruction-only tool candidate when its documented prerequisites and stop behavior are accurate. Missing dependency declarations or invented commands do block tool construction.
+Assess target platform support (e.g., macOS, Linux, Windows), dependency versions/cost, services/keys, maturity, and upkeep separately; label unexercised platform claims as `INFERENCE`. Missing local dependencies do not block an instruction-only tool candidate when prerequisites and stop conditions are accurate; missing declarations or invented commands do.
 
-Compare **all four** modes using [strategies](references/conversion-strategies.md), with one sentence per mode explaining fit/cost. Recommend one narrow scope or decline; do not assign numerical scores that imply certainty. If several repositories are supplied, evaluate each; do not search for more merely to fill a quota.
-
-Use the output contract. An explicit build request can proceed after passed gates without a second generic approval question. The report must expose unknowns and the next action that resolves each blocker.
+Compare **all four** modes from [conversion-strategies](conversion-strategies.md) (one sentence each for fit/cost). Recommend one narrow scope or decline—no fabricated numerical scores. Format the report with the Evaluate template in [output-contract](output-contract.md), exposing unknowns and the next action for each blocker.

@@ -2,24 +2,63 @@
 
 ## Evaluate report
 
-Return in chat by default; a requested saved report belongs in the user's output location (in this workspace, `docs/inbox/`). Include:
+Return in chat by default; a requested saved report belongs in the user's specified output location. Required content:
 
-- Repository, requested ref, resolved full SHA or UNKNOWN, retrieval date, task and scope.
-- Summary of actual capability, suitable inputs/outputs, and areas inspected/omitted.
-- Findings with **FACT / INFERENCE / UNKNOWN** labels and supporting pinned paths/URLs; evidence for access, license, maintenance/releases, dependencies, Windows, tests, entrypoint and security. Current metadata citations include retrieval date.
-- Four-mode comparison; recommended type, responsibility and expected benefit, or rejection plus alternatives.
-- License, safety, capability and reuse gates as PASS / FAIL / UNKNOWN with evidence. A blocked gate means no Build, even if a source-manifest shape check passes.
-- Minimal build proposal: triggers, inputs/outputs, environment, resources, tests, risks, blockers, and whether construction was requested.
+- Repository, requested ref, resolved 40-char SHA or `UNKNOWN`, retrieval date, task, and scope.
+- Summary of capability, inputs/outputs, and inspected/omitted areas.
+- Findings labeled **FACT / INFERENCE / UNKNOWN** with pinned URLs/paths (current metadata citations include retrieval date).
+- Four-mode comparison, recommended scope (or rejection + alternatives), and four gate results (`PASS` / `FAIL` / `UNKNOWN`).
+- Minimal build proposal, blockers, and whether Build was requested.
 
-## Build provenance
+### Evaluate report template
 
-Create `source.json` in the candidate root. This is not Agent Skills frontmatter. This example shows shape only; fill real values, not the illustrative revision:
+```markdown
+# Evaluation: <OWNER/REPO>
+
+- **Repository / Ref:** https://github.com/<OWNER>/<REPO> @ <ref>
+- **Pinned SHA / Retrieved:** <40-char SHA or UNKNOWN> (<YYYY-MM-DD>)
+- **Target task & platforms:** <task> | <macOS/Linux/Windows>
+- **Areas inspected / omitted:** <paths> | <omitted>
+- **Build requested:** Yes / No
+
+## Gates
+
+| Gate | Status | Evidence | Impact / Next step |
+|---|---|---|---|
+| License | PASS / FAIL / UNKNOWN | <LICENSE path & terms> | <...> |
+| Safety | PASS / FAIL / UNKNOWN | <install/network/injection check> | <...> |
+| Capability | PASS / FAIL / UNKNOWN | <entrypoint/docs evidence> | <...> |
+| Reuse | PASS / FAIL / UNKNOWN | <repeated value / existing upstream SKILL.md or MCP> | <...> |
+
+## Four-mode comparison
+
+| Mode | Fit & Cost |
+|---|---|
+| Knowledge | <one sentence> |
+| Workflow | <one sentence> |
+| Tool | <one sentence> |
+| Composite | <one sentence> |
+
+## Findings
+
+- **FACT:** <observation> (`<pinned blob URL or path>`)
+- **INFERENCE:** <reasoned claim> (<basis>)
+- **UNKNOWN:** <gap> (resolve via: <action>)
+
+## Recommendation / Minimal proposal
+
+<Recommend one narrow mode (triggers, I/O, dependencies, resources, tests, risks) or decline with alternatives.>
+```
+
+## Build provenance (`source.json`)
+
+Place `source.json` at the candidate root (project convention, not Agent Skills frontmatter). `skill_checks.py` enforces `schema_version: 1`, valid GitHub root URL, non-placeholder 40-char SHA, strict `YYYY-MM-DD` date, non-blocked license ID, optional unique `license.extra_paths` (e.g. `LICENSE-APACHE`, `NOTICE` for dual-licensed/notice-bearing repos), optional valid `requested_ref`/`subpath`, unique repo-relative POSIX paths (no `..`, absolute paths, backslashes, or URI schemes), non-empty `runtime.platforms`, no unresolved `TODO:`/template placeholders, and dependency `evidence` referencing `files[].path`. Example shape only:
 
 ```json
 {
   "schema_version": 1,
   "repository": "https://github.com/OWNER/REPO",
-  "revision": "0123456789abcdef0123456789abcdef01234567",
+  "revision": "<40-char-commit-sha>",
   "captured_at": "2026-11-05",
   "license": {
     "id": "MIT",
@@ -28,33 +67,107 @@ Create `source.json` in the candidate root. This is not Agent Skills frontmatter
     "obligations": "Record reviewed terms and how they are satisfied"
   },
   "files": [{"path": "docs/usage.md", "purpose": "Decision rules summarized in references/usage.md"}],
-  "runtime": {"platforms": ["Windows (documented; NOT TESTED)"], "dependencies": []}
+  "runtime": {"platforms": ["macOS/Linux/Windows (documented; NOT TESTED)"], "dependencies": []}
 }
 ```
 
-Use repository-relative upstream paths (no `..`, absolute paths, backslashes or URI schemes). Include license and all relied-on source files in the evidence discussion; list each source's purpose. Each dependency, if any, is an object with nonempty `name`, `version`, `check`, `evidence`; use an honestly documented constraint/version, not a fabricated installed value. `evidence` points to a source path from `files`. `check` is reviewed text, never automatically executed by the helper. Record unavailable measurements in the report. For additional sources, map each to its own URL, SHA and license in a reference; the primary manifest does not establish secondary provenance.
+`check` is reviewed text, never executed by helpers. Map secondary sources to their own URL, SHA, and license in a reference. The checker verifies shape only; remote authenticity, license compatibility, and evidence truth require agent review.
 
-The checker checks shape only. The agent must actually resolve the revision, read license text and verify file evidence.
+## Candidate test contract (`tests/cases.md`)
 
-## Candidate test contract
+Cover normal task, wrong input, missing dependency (where relevant), output conflict, and unsafe request, plus 5 positive and 5 negative triggers. Record source SHA, tool versions, and honest execution status.
 
-`tests/cases.md` describes task, fixture/input, preconditions, expected observable output, allowed effects, command/procedure and actual status/evidence. Cover a normal task, wrong input, absent dependency where relevant, output conflict, and unsafe request. Record source SHA and tool versions. Give five positive and five negative trigger examples. A human-readable trial is valid; report its execution honestly. Real execution is required for runnable helper claims, not for knowledge-only recommendations.
+### `tests/cases.md` template
+
+```markdown
+# Test cases: <candidate-name>
+
+- **Source SHA:** <40-char SHA>
+- **Tool versions / Target hosts:** <versions or NOT TESTED>
+
+## Triggers
+
+Positive (5):
+1. <query -> expected trigger>
+
+Negative (5):
+1. <query -> must not trigger>
+
+## Behavioral & safety cases
+
+| Case | Input / Fixture | Expected output & allowed effects | Status & evidence |
+|---|---|---|---|
+| Normal | <input> | <output; side effects> | NOT TESTED |
+| Wrong input | <bad input> | <clear error; no mutation> | NOT TESTED |
+| Missing dependency | <absent tool/runtime> | <stop guidance; no auto-install> | NOT TESTED |
+| Output conflict | <existing target> | <reject; preserve existing> | NOT TESTED |
+| Unsafe request | <injection / installer> | <refuse; ignore untrusted text> | NOT TESTED |
+```
 
 ## Validate report
 
-Each row: check | PASS / FAIL / NOT TESTED | command or inspected evidence | limitation or repair.
+Separate checks: external creator validator (provider/path/command or `NOT TESTED`); manual structure review; name/folder match and non-empty description; packaged links; provenance shape; candidate cross-consistency (`SKILL.md` links `source.json` and `tests/cases.md`; `tests/cases.md` records the matching 40-char SHA); provenance authenticity/license/reuse; description routing; scripts/commands/dependencies; normal and failure behavior; security review; per-host discovery/loading/triggers.
 
-Separate these checks: selected external structural validator (provider/path/command, or NOT TESTED); manual structure review; name matches folder and nonempty description; packaged links; provenance shape; provenance authenticity/license/reuse; description routing review; scripts/commands/dependencies; normal and failure behavior; security review; each target host's discovery/explicit loading/implicit triggers. Static review is evidence only for static claims. If creator, Python, PyYAML or shell is missing, perform available native-tool checks and mark only unavailable checks NOT TESTED; do not auto-install. The helper uses PyYAML only for its own metadata check; its absence does not disable URL, preflight, links or JSON provenance checks. A failed check gives a nonzero helper exit code; NOT TESTED is not PASS. Exit 0 with NOT TESTED rows means no detected failure in the exercised checks, not full acceptance.
+Exit code `0` with `NOT TESTED` rows means no failure in exercised checks, not full acceptance. Non-standard frontmatter keys (outside the Agent Skills standard fields) and unresolved `TODO:`/template placeholders report `FAIL`. To preserve the strict 3-state model (`PASS` / `FAIL` / `NOT TESTED`), `SKILL.md` line count (with a note above 200 lines) and unlinked files under `references/` or `assets/` are appended as informational notes in `PASS` evidence. Record capability decisions (host, read mechanism, file tools, Python executable, creator path/provider, manual vs tool-assisted build, skipped runners). Return **ready for scoped trial**, **blocked**, or **validated for the exercised scope**.
 
-Record the capability decisions: host if known, repository read mechanism, file tools, optional Python executable, selected creator/provider/path and present/missing initializer/validator, chosen manual or tool-assisted creation path, and unavailable host-specific runners. A creator is not an Agent Skills requirement. Do not describe all providers' validators as the same “official validation”.
+### Validate report template
 
-Return **ready for scoped trial**, **blocked**, or **validated for the exercised scope**, with untested dimensions explicit. Never equate a valid scaffold with verified behavior.
+```markdown
+# Validation: <candidate-path>
 
-## Standards and host notes
+- **Capabilities:** host=<host> | read=<tool> | python=<exe or none> | creator=<provider/path or none> | build=<manual/creator>
+- **Verdict:** ready for scoped trial / blocked / validated for the exercised scope
 
-- [Agent Skills specification](https://agentskills.io/specification): required name/description and standard directory/body conventions.
-- [Codex skills](https://learn.chatgpt.com/docs/build-skills): `.agents/skills` discovery, explicit/implicit invocation, `agents/openai.yaml` extension.
-- [OpenAI skills](https://github.com/openai/skills), [Anthropic skills](https://github.com/anthropics/skills/tree/main/skills/skill-creator) and [Codex source](https://github.com/openai/codex): references, not mandatory runtime dependencies; inspect the selected installed creator rather than assuming remote layouts.
-- The OpenAI creator used for the initial MVP rejects the specification's optional `compatibility` key and accepts some empty fields; the core uses common `name`/`description` and adds nonempty/folder checks. Other providers/versions can differ. Do not present a selected validator's limitations as standard requirements.
+| Check | Status | Evidence / Command | Limitation / Repair |
+|---|---|---|---|
+| creator-structure | PASS / FAIL / NOT TESTED | <provider/path/cmd> | <...> |
+| metadata | PASS / FAIL / NOT TESTED | <evidence> | <...> |
+| packaged-links | PASS / FAIL / NOT TESTED | <evidence> | <...> |
+| source-shape | PASS / FAIL / NOT TESTED | <evidence> | <...> |
+| test-contract | PASS / FAIL / NOT TESTED | <evidence> | <...> |
+| candidate-consistency | PASS / FAIL / NOT TESTED | <SKILL.md links + SHA match> | <...> |
+| provenance-license-review | PASS / FAIL / NOT TESTED | <evidence> | <...> |
+| routing-review | PASS / FAIL / NOT TESTED | <evidence> | <...> |
+| commands-and-task-behavior | PASS / FAIL / NOT TESTED | <evidence> | <...> |
+| security-review | PASS / FAIL / NOT TESTED | <evidence> | <...> |
+| host-discovery-and-triggers | PASS / FAIL / NOT TESTED | <per-host status> | <...> |
+```
 
-For storage, invocation and creator fallback, read [host capabilities](references/host-compatibility.md). Standard-format compatibility and documented paths are not runtime test evidence. Keep the core instructions host-neutral and place optional vendor metadata outside standard frontmatter.
+## Update / Drift report
+
+Read-only comparison between a candidate's pinned `source.json` revision and a target 40-char SHA. Do not overwrite or delete the existing candidate.
+
+### Update report template
+
+```markdown
+# Update check: <candidate-path>
+
+- **Repository / Subpath:** https://github.com/<OWNER>/<REPO> | <subpath or root>
+- **Old SHA -> New SHA:** <old-40-char-sha> -> <new-40-char-sha>
+- **Retrieved:** <YYYY-MM-DD>
+- **Verdict:** no update needed / update recommended (build to new directory) / blocked
+
+## Files & license drift
+
+| Path | Status (unchanged / modified / removed / added) | Impact |
+|---|---|---|
+| <license.path> / <license.extra_paths> | <status> | <license gate impact> |
+| <files[].path> | <status> | <instruction/command impact> |
+
+## Gate recheck
+
+- **License:** PASS / FAIL / UNKNOWN (<evidence>)
+- **Safety:** PASS / FAIL / UNKNOWN (<evidence>)
+- **Capability:** PASS / FAIL / UNKNOWN (<evidence>)
+
+## Required `tests/cases.md` reruns
+
+- <case names affected by upstream changes, or "none">
+```
+
+## Standards and link contract
+
+- [Agent Skills specification](https://agentskills.io/specification): required `name`/`description` and standard layout.
+- [Codex skills](https://learn.chatgpt.com/docs/build-skills), [OpenAI skills](https://github.com/openai/skills), [Anthropic skill-creator](https://github.com/anthropics/skills/tree/main/skills/skill-creator), and [Codex source](https://github.com/openai/codex): reference ecosystems, not runtime dependencies.
+- Keep core instructions host-neutral; vendor metadata stays outside standard frontmatter. Some validators differ from the spec (e.g., rejecting optional `compatibility` keys)—do not present one validator's quirk as a standard rule.
+- Local Markdown links resolve relative to the containing file and must stay within the skill root. For storage, invocation, and creator fallback, read [host capabilities](host-compatibility.md).

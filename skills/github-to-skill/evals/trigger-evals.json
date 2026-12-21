@@ -1,0 +1,94 @@
+[
+  {
+    "query": "https://github.com/github/gitignore 适合做成 Skill 吗？",
+    "should_trigger": true
+  },
+  {
+    "query": "评估这个 GitHub 仓库是否值得做成 Agent Skill：https://github.com/BurntSushi/ripgrep",
+    "should_trigger": true
+  },
+  {
+    "query": "将这个 GitHub CLI 仓库封装成候选 Skill，输出到 /tmp/skill-candidates，先过门控再构建。",
+    "should_trigger": true
+  },
+  {
+    "query": "把 https://github.com/example/review-checklist 里的审查清单整理成工作流型 Skill，放到指定目录。",
+    "should_trigger": true
+  },
+  {
+    "query": "验证昨天从 GitHub 生成的候选 Skill（/path/to/candidate），检查来源 SHA、许可和运行证据。",
+    "should_trigger": true
+  },
+  {
+    "query": "Is https://github.com/cli/cli a good candidate to wrap as a reusable Agent Skill? Read-only evaluation only.",
+    "should_trigger": true
+  },
+  {
+    "query": "Convert the documentation rules from https://github.com/example/spec-repo into a knowledge skill under /path/to/out.",
+    "should_trigger": true
+  },
+  {
+    "query": "Validate this GitHub-derived candidate skill and report separate PASS / FAIL / NOT TESTED outcomes.",
+    "should_trigger": true
+  },
+  {
+    "query": "我想把 https://github.com/org/monorepo/tree/main/packages/formatter 里的子工具做成 Skill，帮我评估可行性。",
+    "should_trigger": true
+  },
+  {
+    "query": "对比这个 GitHub 仓库适合用知识型、工作流型、工具型还是组合型 Skill 来封装。",
+    "should_trigger": true
+  },
+  {
+    "query": "检查 /path/to/candidate 这个从 GitHub 生成的 Skill 相对上游 main 有没有需要同步的变更，只读不覆盖。",
+    "should_trigger": true
+  },
+  {
+    "query": "https://github.com/github/gitignore",
+    "should_trigger": false
+  },
+  {
+    "query": "修复这个 GitHub 项目的单元测试，pytest 报 AssertionError。",
+    "should_trigger": false
+  },
+  {
+    "query": "把这个仓库克隆到本地 ~/Project/demo 目录。",
+    "should_trigger": false
+  },
+  {
+    "query": "解释一下 Python 装饰器和 functools.wraps 的作用。",
+    "should_trigger": false
+  },
+  {
+    "query": "帮我创建一个没有 GitHub 来源的周报生成 Skill。",
+    "should_trigger": false
+  },
+  {
+    "query": "给这个 GitHub issue #42 写一条礼貌的中文回复。",
+    "should_trigger": false
+  },
+  {
+    "query": "帮我 review 这个 PR diff，看看有没有潜在的并发 bug。",
+    "should_trigger": false
+  },
+  {
+    "query": "在当前虚拟环境里安装 httpx 并更新 pyproject.toml。",
+    "should_trigger": false
+  },
+  {
+    "query": "总结一下本地 docs/architecture.md 的核心章节，不要改动文件。",
+    "should_trigger": false
+  },
+  {
+    "query": "GitHub Actions CI 在 lint 步骤挂了，帮我排查日志原因。",
+    "should_trigger": false
+  },
+  {
+    "query": "看看今天 GitHub trending 上有哪些热门的 AI 开源项目。",
+    "should_trigger": false
+  },
+  {
+    "query": "帮我把本地仓库 git pull 一下并更新 brew 里的依赖。",
+    "should_trigger": false
+  }
+]

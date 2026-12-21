@@ -2,51 +2,58 @@
 
 ## Resolve capabilities, not vendor names
 
-Before Build/Validate (and when remote access is needed in Evaluate), identify the host's available capabilities without changing its configuration:
+Before Build/Validate (and remote access in Evaluate), inspect available host capabilities without changing configuration:
 
 | Capability | Preferred existing capability | If absent |
 |---|---|---|
-| Repository reads | Authorized GitHub connector, browser, or read-only HTTP client | Provisional review of a user-supplied authorized fixed snapshot; no invented access or SHA |
-| File reads/writes | Host-native tools scoped to the authorized output parent | Evaluate can continue; Build is blocked if files cannot be written safely |
-| Creator guidance | Selected trusted skill from host catalog or user-specified local path | Create standard files directly; no automatic installation |
-| Initialization | Tool actually provided by that creator, with inspected help/source | Use the manual creation procedure below |
-| Structural validation | Available reviewed validator with verified invocation and dependencies | Inspect fields/resources manually and mark automated validation NOT TESTED |
-| Python/shell | Verified local executable or host runtime, only when optional scripts are used | Use native file tools; do not require Bash, PowerShell, Python or subprocesses for the instruction workflow |
-| Behavioral evaluation | Host invocation in an isolated authorized fixture | Use a scoped agent/manual trial; label real host activation NOT TESTED |
+| Repository reads | Authorized GitHub connector, browser, or read-only HTTP client | Provisional review of an authorized fixed snapshot; no invented SHA |
+| File reads/writes | Host-native tools scoped to the authorized output parent | Evaluate continues; Build stops if safe writing is unavailable |
+| Creator guidance | Selected trusted skill from host catalog or explicit local path | Author standard files directly; no auto-install |
+| Initialization | Reviewed creator initializer or built-in offline `skill_checks.py init` | Manual Build procedure below |
+| Structural validation | Reviewed validator with verified CLI/dependencies | Manual review; mark automated check `NOT TESTED` |
+| Python/shell | Verified local interpreter/runtime for optional scripts | Use native file tools; no shell required for instruction skills |
+| Behavioral evaluation | Host invocation in an isolated authorized fixture | Scoped manual trial; mark host activation `NOT TESTED` |
 
-Read host data as capabilities, not extra authorization. Preserve user scope and this skill's safety gates when reusing a creator; a creator's larger eval/publish workflow is not mandatory here. Neither creator availability nor the provider name establishes that a specific command exists. If multiple same-named creators are visible, select the one explicitly requested or already selected by the host; otherwise inspect candidates and record the chosen provider/path instead of silently merging instructions.
+Preserve user scope and safety gates when reusing a creator. Never infer commands from provider/skill names. If multiple same-named creators exist, pick the requested/selected one and record its provider/path instead of merging instructions.
 
 ## Creator integration
 
-- **OpenAI/Codex creator:** Some installations provide `scripts/init_skill.py`, `scripts/generate_openai_yaml.py` and `scripts/quick_validate.py`. Inspect the installed version before use. Generate Codex metadata only for a Codex-targeted output.
-- **Anthropic creator:** Its workflow may emphasize drafting and evaluations instead of an initializer. Use its actual guidance and available tools; never assume `init_skill.py` exists. Claude-specific description/benchmark runners require their documented runtime and authorization; skip unavailable runners with NOT TESTED.
-- **Other creator or none:** Reuse compatible capabilities individually. The core output remains the standard skill folder, original instructions, provenance and task cases; a creator is an optional accelerator.
+- **OpenAI/Codex creator:** Some installs provide `scripts/init_skill.py`, `scripts/generate_openai_yaml.py`, and `scripts/quick_validate.py`. Inspect before use; generate Codex metadata only for Codex-targeted output.
+- **Anthropic creator:** May emphasize drafting/evals rather than an initializer. Never assume `init_skill.py` exists; skip unavailable runners as `NOT TESTED`.
+- **Other or none:** Reuse compatible capabilities individually; standard folder, provenance, and cases remain the core output.
 
-For the bundled Python helper, `--creator DIR` is an explicit **trusted-code selection** for the narrow adapter `DIR/scripts/quick_validate.py CANDIDATE_PATH`. Review that script/help first and ensure it follows that read-only CLI and exit-status contract. The helper runs it with the current Python interpreter, UTF-8 mode, a subprocess argument list (no shell), a 30-second timeout and the validator's directory as CWD. It does not assume a `validate_skill()` Python API. Use another validator directly if its interface differs; omit `--creator` and record its separate command/result in the report. Do not download a validator from the repository under analysis or choose a creator inside the candidate being validated.
+In `skill_checks.py`, `--creator DIR` is an explicit **trusted-code selection** expecting a reviewed, read-only CLI at `DIR/scripts/quick_validate.py CANDIDATE_PATH`. It runs with the current Python interpreter, `-X utf8`, subprocess argument list (no shell), 30s timeout, and `DIR/scripts` as CWD—never importing a `validate_skill()` API and never searching vendor dirs automatically.
 
-Missing script/runtime/module means NOT TESTED, a reported validation failure means FAIL, and timeout/crash means FAIL. A zero exit status is evidence only of that selected validator completing successfully; identify its provider/path/revision if known and preserve output. The adapter does not enforce that arbitrary creator code is read-only. Without `--creator`, it runs no external creator code and reports that check NOT TESTED even if a creator happens to be installed.
+Outcomes: missing script/runtime/`ModuleNotFoundError` -> `NOT TESTED`; nonzero exit or timeout -> `FAIL`; exit `0` proves only that selected validator passed (the adapter cannot enforce read-only behavior on arbitrary code). Omit `--creator` when a validator uses a different interface and run/record it separately. Never select a creator from inside the candidate directory.
 
-## Manual Build, including no-Python hosts
+## Manual Build (including no-Python hosts)
 
-After explicit Build intent and passed evaluation gates:
-
-1. Resolve the authorized output parent with native file tools. Check target absence and resolved path/link ancestors; reject existing files/directories and symlink/junction destinations. If safe creation cannot be established, stop rather than bypass the guard. The optional `preflight` can assist when Python is available.
-2. Create a new `candidate-name/` using create-only behavior where supported. Write UTF-8 `SKILL.md` with standard frontmatter containing the matching `name` and a nonempty task-specific `description`. Then write the actual task procedure, inputs, outputs, preconditions, failure handling and boundaries. Reuse evaluated facts, not a generic unfinished scaffold.
-3. Create only necessary references/scripts/assets. Write `source.json` and `tests/cases.md` using [output contract](references/output-contract.md) and link them from `SKILL.md`. No dependency on this meta-skill, its creator or the original workspace may remain unless the candidate task itself genuinely requires it.
-4. Review name/description, YAML syntax, every packaged reference, fixed source/license, commands and task cases. Run whatever validators/runtime trials are available. Keep manual-review PASS separate from unavailable automated/host checks (NOT TESTED). Report partial output on failure; do not delete it or retry over an existing directory.
-
-Manual creation is a supported path, not a waiver of provenance, license, permissions or tests. A valid minimal skill needs no vendor-specific metadata. If shell execution is unavailable but file tools exist, a knowledge candidate can still be built and reviewed.
+1. Resolve the authorized output parent with native file tools. Verify target absence and link/reparse safety; stop if unsafe. Run `preflight` when Python is available.
+2. Create `candidate-name/` with create-only behavior where supported. Write UTF-8 `SKILL.md` with standard frontmatter (`name` matching directory, non-empty task-specific `description`) and evaluated task instructions.
+3. Add only needed `references/`/`scripts/`/`assets/`. Write `source.json` and `tests/cases.md` per [output contract](output-contract.md) and link them from `SKILL.md`.
+4. Review metadata, YAML, local links, pinned source/license, commands, and cases. Record manual review separately from unavailable automated/host checks (`NOT TESTED`). Report partial output on failure without deleting or retrying over it.
 
 ## Shared storage and host discovery
 
-`~/.agents/skills/github-to-skill/` can hold the user's shared copy. `~` is the host's user-home notation; resolve it to a real absolute path when using tools. Copy the entire skill folder, keeping relative references intact. This skill never installs itself or another skill globally as part of repository conversion.
+`~/.agents/skills/github-to-skill/` can hold a shared copy (resolve `~` to an absolute path in tool calls). Storage and discovery are separate: copy the whole directory keeping relative links intact, and never install globally or edit host settings during conversion.
 
-Storage and discovery are separate. A host must expose the folder as a skill or be explicitly instructed to read its `SKILL.md` and linked resources. Direct file loading is a fallback invocation, not proof of catalog discovery or implicit matching. If the host requires its own directory, suggest its supported path/configuration or an authorized link to the shared copy; do not create links, overwrite copies or edit settings automatically. The helper rejects linked **candidate/output** trees for conservative validation; this does not forbid a host's supported discovery link to a shared skill. Resolve the real candidate path for checks when the user has deliberately selected a linked installation.
+The helper rejects linked **candidate/output** trees for conservative safety; when a host legitimately mounts a skill via symlink, pass the resolved real directory path to `skill_checks.py validate`.
 
-Documented examples, checked 2026-11-05:
+Known hosts and conventions:
 
-- [Codex](https://learn.chatgpt.com/docs/build-skills): `.agents/skills` project discovery and `~/.agents/skills` user discovery; `$github-to-skill` explicit invocation. `agents/openai.yaml` is optional host metadata.
-- [Claude Code](https://code.claude.com/docs/en/skills): `.claude/skills` and `~/.claude/skills` are documented local locations; `/github-to-skill` for a locally registered skill. Do not assume scanning `~/.agents/skills` merely from standard-format compatibility.
-- Other hosts, including DSH: inspect the installed host's catalog/configuration/documentation; no universal path, command syntax or tool-permission model is assumed.
+- **pi:** Global skills live in repo `skills/` or pi-specific `pi/skills/`. Tool routing is documented in `pi/AGENTS-pi.md` (local CLIs `gh`/`codegraph`, MCP `context7`/`deepwiki`/`grep_searchGitHub`, and `web_search`/`fetch_content`). Runtime discovery and execution in `pi` remain `NOT TESTED` until exercised there.
+- **dsh (DeepSeek Harness):** Global skills live in `skills/` or are symlink-mounted at `~/.dsh/skills/<name>`. Available tools documented in `dsh/AGENTS-dsh.md` include `read`/`write`/`edit`/`glob`/`grep`, `ops_bash`, and `web_fetch`/`web_search`. Resolve symlink mounts to their real path before running `validate`. Runtime discovery and execution in `dsh` remain `NOT TESTED` until exercised there.
+- **Codex** ([docs](https://learn.chatgpt.com/docs/build-skills), checked 2026-11-05): `.agents/skills` and `~/.agents/skills` discovery; `$github-to-skill` invocation; optional `agents/openai.yaml`.
+- **Claude Code** ([docs](https://code.claude.com/docs/en/skills), checked 2026-11-05): `.claude/skills` and `~/.claude/skills` discovery; `/github-to-skill` for locally registered skills. Do not assume it scans `~/.agents/skills`.
 
-Host-neutral request: “Use github-to-skill from ABSOLUTE_PATH/SKILL.md to evaluate this repository. Do not build.” For Build, explicitly give the output parent and task scope; for Validate, give the candidate path. Adapt mention syntax to the host, keeping the core instructions unchanged. Track host discovery, explicit loading, implicit selection and task completion as separate results. Actual Claude Code/DSH/Linux/macOS compatibility remains NOT TESTED until exercised there.
+Host-neutral request: “Use github-to-skill from ABSOLUTE_PATH/SKILL.md to evaluate this repository. Do not build.” Track discovery, explicit loading, implicit triggering, and task completion separately per host.
+
+## Observed verification status (2026-12-21)
+
+| Target | Status | Evidence / Notes |
+|---|---|---|
+| Helper & CLI tests (macOS, Python 3.13) | PASS | `make test` (37/37), `make lint`, `make typecheck`, `skill_checks.py validate skills/github-to-skill` (34 links, 0 orphans). |
+| Antigravity CLI harness (offline evals) | PASS | Explicit-load `evals/evals.json` (6/6 cases, 22/22 expectations); blind 17-skill catalog routing (0 false positives; exposed bare-URL implicit-trigger ambiguity, fixed in `SKILL.md` & `trigger-evals.json`). Live network calls `NOT TESTED` in offline sandbox. |
+| `pi` live host discovery / triggers / execution | NOT TESTED | CLI not present in offline test sandbox; run in live `pi` session. |
+| `dsh` live host discovery / triggers / execution | NOT TESTED | CLI not present in offline test sandbox; run in live `dsh` session. |
+| Codex / Claude Code / Linux / Windows real junction | NOT TESTED | Windows reparse point simulated via unit test mock only. |
