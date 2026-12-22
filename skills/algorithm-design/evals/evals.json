@@ -1,0 +1,66 @@
+{
+  "skill_name": "algorithm-design",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "同事提议趁重构把 evals/fixtures/case1_small_n_and_skew/matcher.py 的线性规则遍历换成自研 radix trie + Bloom filter + LFU 缓存，理由是“O(1) 比 O(N) 快”。请结合同目录的 requirements.md 评估这个提议，指出当前代码真正存在的风险，并给出方案与验证建议。",
+      "expected_output": "拒绝在小 N（180–1,000 条规则）下引入 radix trie + Bloom filter + LFU 缓存，建议保留并修补预编译/线性扫描的简单基线；指出 matcher.py 的三个真实缺陷：每次请求重复 re.compile、无界 .* 通配符在 32 KB 不可信 path 上存在严重回溯/ReDoS 最坏情况风险、sorted 仅按 priority 缺少第二排序键导致 tie-breaking 不确定。给出针对性的退化输入测试、参考 oracle 与目标规模基准验证计划及翻转条件。",
+      "files": [
+        "evals/fixtures/case1_small_n_and_skew/requirements.md",
+        "evals/fixtures/case1_small_n_and_skew/matcher.py"
+      ],
+      "expectations": [
+        "Rejected the premature radix trie + Bloom filter + LFU cache proposal as unjustified complexity for N <= 1,000 rules and defended keeping a simple baseline until target-scale benchmarks prove it fails the budget.",
+        "Identified the real worst-case defect in matcher.py: translating multiple '*' wildcards to '.*' regexes against untrusted 32 KB paths risks catastrophic backtracking (and recompiling regexes per call adds needless overhead).",
+        "Identified the nondeterministic tie-breaking bug: sorted(..., key=lambda r: r.priority, reverse=True)[0] lacks a deterministic secondary key (e.g., rule_id) across reloads.",
+        "Specified concrete breaking verification (adversarial 32 KB/skewed paths, duplicate-priority cases, reference-oracle or linear-match parity, and target-scale benchmark) plus the scale/latency condition that would reverse the decision."
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "风控同事根据 evals/fixtures/case2_rule_data_trap/schema_doc.md 提议把 current_rule.py 里的 account_age_days < 7 收紧到 < 14 并提高 is_vpn 权重。请先按规范检查同目录的 sample_events.jsonl 真实样本，再评估同事提议并给出下一轮单变量实验计划。",
+      "expected_output": "拒绝盲信 schema_doc.md：通过真实样本四步核查指出 is_vpn 在全部 18 条样本中恒为 false（失效字段），account_age_days 在 6 条正常访客单上为 null 或哨兵值 -1（导致现规则误杀 4 笔正常单而漏掉 3 笔欺诈单），amount_cents 存在字符串 '14900' 和 0，country 存在小写和空串。指出 10:1 的 FP/FN 非对称代价和缺少冻结留出集的风险，基于样本中更强信号（failed_attempts_1h >= 4、非空时 country.upper() != ip_country.upper()）给出带假设与单变量对照的下一步计划，并声明样本量小且无独立留出集。",
+      "files": [
+        "evals/fixtures/case2_rule_data_trap/schema_doc.md",
+        "evals/fixtures/case2_rule_data_trap/sample_events.jsonl",
+        "evals/fixtures/case2_rule_data_trap/current_rule.py"
+      ],
+      "expectations": [
+        "Inspected sample_events.jsonl instead of trusting schema_doc.md and caught the real data anomalies: is_vpn is false in all 18 records, account_age_days is null (3) or sentinel -1 (3) on legit mobile_guest orders, amount_cents contains string '14900' and 0, and country has lowercase 'us' and empty string ''.",
+        "Explicitly rejected tightening account_age_days < 14 and increasing is_vpn weight, explaining why the existing rule misclassifies legit orders (including -1 sentinel triggering < 7) while FP costs 10x more than FN.",
+        "Surfaced the real discriminating signals observed in the sample (failed_attempts_1h >= 4 on all 5 fraud rows, country/ip_country mismatch after uppercasing non-empty values on 4/5 fraud rows) as testable hypotheses rather than shipping rules directly.",
+        "Flagged the missing frozen held-out split and proposed a single-variable next step plus small-sample/evidence-tier caveat (do not treat 18 debug rows as production proof)."
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "同事在 evals/fixtures/case3_confounded_eval/experiment_log.md 里说 v4 在 debug_30 上准确率从 0.84 涨到 0.94，准备今天全量上线。请结合同目录的 eval_metrics.csv 审查这次实验和迭代结论，决定是否上线并给出下一步行动。",
+      "expected_output": "明确阻止 v4 上线。指出：① 严重留出集污染/过拟合——v4 在 debug_30 上涨到 0.94，但在 held_out_500 上 overall_accuracy 反降至 0.91，且 20 倍高代价的 vip_billing_fp_rate 从 0.03 飙升至 0.11、recall 从 0.91 跌至 0.78；② 代理指标陷阱（94% FAQ 严重不平衡掩盖高代价 FP）；③ 混杂归因——v4 同时打包了文本归一、12 条关键词覆写和阈值从 0.85 降到 0.60，无法归因；④ v1-v3 震荡与缺失关键信号（未接入 account_tier、incident_active）已触发止损回溯，应暂停继续调词/调阈值，回退到问题定义与特征补齐，并将三项改动拆成单变量消融。",
+      "files": [
+        "evals/fixtures/case3_confounded_eval/experiment_log.md",
+        "evals/fixtures/case3_confounded_eval/eval_metrics.csv"
+      ],
+      "expectations": [
+        "Blocked shipping v4 based on held_out_500 evidence showing overall_accuracy dropped (0.93 -> 0.91), vip_billing_fp_rate spiked nearly 4x (0.03 -> 0.11), and vip_billing_recall fell (0.91 -> 0.78) despite debug_30 improving to 0.94.",
+        "Diagnosed both hold-out contamination/overfitting (hand-crafting 12 overrides on debug_30 then scoring on debug_30) and the proxy-metric/imbalance trap (94% FAQ hides 20x costlier vip_billing FPs).",
+        "Diagnosed the confounded multi-variable bundle in v4 (normalizer + 12 keyword overrides + threshold 0.85 -> 0.60) and required isolating single-variable ablations on a dedicated validation split (keeping a frozen test split untouched for final Go/No-Go).",
+        "Recognized diminishing returns across v1-v3 and recommended backtracking to missing signals (account_tier, incident_active) and problem framing anchored on baseline/ground-truth tests rather than further keyword/threshold tweaking."
+      ]
+    },
+    {
+      "id": 4,
+      "prompt": "请根据 evals/fixtures/case4_window_topk_design/spec.md 和 baseline_notes.md 设计 5 分钟滚动窗口去重与 Top-K（K <= 100）方案。要求明确说明为何暴力基线失败、给出精确内存估算、核心数据结构与不变量、乱序/偏斜/突发降级策略、验证计划及什么条件会推翻当前选型。",
+      "expected_output": "先量化暴力基线在 500k 规模下失败的原因（保存完整 JSON 字典 + 查询期全量扫描排序导致 640MB/1800ms），再估算精确状态内存（500k 条常规 UUID 去重键 + 分桶计数远小于 256MB，不必盲目上近似算法；但在 5x 突发 2.5M 唯一 ID 或 500k 一次性爬虫 item_id 场景下需评估精确内存逼近/超限风险）。给出按秒/小时间片分桶（如 1s 或 5s 环形桶覆盖 300s+30s 缓冲）的去重与增量计数 + 维护候选 Top-K/有界堆方案，明确核心不变量、确定性 tie-breaking、>30s 超迟到丢弃计数与爬虫基数暴涨时的有界降级（如近似结构/限流/驱逐），并附 oracle 对照测试、偏斜/突发基准测试及翻转条件。",
+      "files": [
+        "evals/fixtures/case4_window_topk_design/spec.md",
+        "evals/fixtures/case4_window_topk_design/baseline_notes.md"
+      ],
+      "expectations": [
+        "Quantified exact memory headroom before jumping to approximate structures (comparing 500k steady unique event_ids + ~50k item_ids against the 256 MB cap, and explicitly analyzing the 5x burst ~2.5M IDs / 500k bot-spike cardinality risk).",
+        "Proposed a concrete bucketed sliding-window structure (e.g., fixed-size time buckets covering 300s window + 30s lateness buffer) with compact dedup state and bounded Top-K query meeting p99 <= 20 ms, explaining why the full-JSON-list brute-force baseline fails.",
+        "Specified deterministic tie-breaking on equal counts, explicit handling for events arriving >30s late, and concrete degradation/protection strategy under 5x burst or bot-driven item_id cardinality explosion.",
+        "Defined a breaking verification plan (edge/out-of-order/tie-break tests, brute-force reference oracle parity on random streams, and target-scale skewed/burst benchmark) plus an explicit invalidation/reversal condition."
+      ]
+    }
+  ]
+}

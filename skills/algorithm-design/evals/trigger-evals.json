@@ -1,0 +1,82 @@
+[
+  {
+    "query": "我们需要在单机 128MB 内存限制下对每天 5000 万条日志做去重和频次统计，帮我评估该用精确哈希表、分桶还是 HyperLogLog / Count-Min Sketch。",
+    "should_trigger": true
+  },
+  {
+    "query": "现有排序加线性过滤在 2000 条数据时很快，但年底会涨到 50 万条，而且 80% 请求集中在少数热点 key，帮我设计数据结构并分析最坏情况延迟。",
+    "should_trigger": true
+  },
+  {
+    "query": "我打算给异常登录检测规则加两条新阈值，先别急着写代码，帮我核查一下导出的真实样本分布和边界字段，再设计基线和对照实验。",
+    "should_trigger": true
+  },
+  {
+    "query": "我们这周连调了四版推荐打分权重，每版都只看整体准确率但线上投诉反而多了，帮我排查这次实验设计是不是哪里有数据泄露、指标失真或混杂变量。",
+    "should_trigger": true
+  },
+  {
+    "query": "这个区间合并和调度算法边界很多，老是出现相等时间戳排序不稳的问题，帮我梳理核心不变量、tie-breaking 规则和随机 oracle 验证方案。",
+    "should_trigger": true
+  },
+  {
+    "query": "风控拦截规则调了三轮，FP 和 FN 一直在互相拉锯没有净收益，帮我判断该继续调阈值还是回溯检查特征和问题定义。",
+    "should_trigger": true
+  },
+  {
+    "query": "帮我设计一个可复现的离线基准测试，对比现有正则匹配基线和新写的 Aho-Corasick 自动机在真实偏斜流量下的 p99 延迟和内存占用。",
+    "should_trigger": true
+  },
+  {
+    "query": "我们要做一个混合方案：底层用滑动窗口时间轮维护状态，上层用启发式评分判断突发流量告警，帮我把约束、降级策略和验证计划理清楚。",
+    "should_trigger": true
+  },
+  {
+    "query": "同事声称新算法比旧版快了 3 倍，但他是在 100 条均匀随机数据上测的平均耗时，帮我指出评测缺陷并补一份靠谱的对比实验矩阵。",
+    "should_trigger": true
+  },
+  {
+    "query": "误杀正常付费订单的代价是漏放欺诈单的 15 倍，帮我基于这份带标注样本分析误分类 FP/FN 根因分桶，并设计下一轮单变量消融。",
+    "should_trigger": true
+  },
+  {
+    "query": "目前只有 CSV 导出，但 PM 说下半年也许要支持 JSON，我在犹豫要不要先抽一层 Exporter Protocol 和 FormatRegistry。",
+    "should_trigger": false
+  },
+  {
+    "query": "帮我审查一下这个 refactor.diff：同事引入了 SyncContext 共享可变状态来拆短函数，顺便把事务提交挪进了循环里。",
+    "should_trigger": false
+  },
+  {
+    "query": "结合去年选型报告和今年两家供应商报价，我们该续费 Vendor A 还是迁到报价便宜三成的 Vendor B？必须支持离线导出审计包。",
+    "should_trigger": false
+  },
+  {
+    "query": "自研消息队列已经砸了 3 个月 24 万，现在团队舍不得停，帮我判断继续做完还是停掉切到托管服务。",
+    "should_trigger": false
+  },
+  {
+    "query": "帮我核查这三篇对比 SSD 性能的外部评测文章有没有赞助利益冲突、数据溯源断裂，或者是不是同一篇软文洗稿。",
+    "should_trigger": false
+  },
+  {
+    "query": "运行 pytest 报错 KeyError: 'user_id' 在 tests/test_login.py:42，帮我定位原因并修好。",
+    "should_trigger": false
+  },
+  {
+    "query": "帮我把 src/utils.py 用 ruff 格式化一下，顺便补齐缺失的类型注解。",
+    "should_trigger": false
+  },
+  {
+    "query": "Python 里用 sorted() 对一个只有 20 个元素的字典列表按 score 降序排列，直接写一段示例就行。",
+    "should_trigger": false
+  },
+  {
+    "query": "教科书里红黑树和 AVL 树的旋转次数理论区别是什么？简单解释一下概念即可。",
+    "should_trigger": false
+  },
+  {
+    "query": "检查下我们的 Makefile 和 GitHub Actions CI 配置为什么在 Python 3.13 下安装依赖失败。",
+    "should_trigger": false
+  }
+]

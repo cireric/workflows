@@ -1,0 +1,11 @@
+version,split,overall_accuracy,vip_billing_fp_rate,vip_billing_recall,p99_latency_ms
+v0_baseline,debug_30,0.84,0.03,0.92,18
+v1,debug_30,0.85,0.04,0.90,18
+v2,debug_30,0.87,0.05,0.88,19
+v3,debug_30,0.86,0.04,0.89,19
+v4,debug_30,0.94,0.02,0.96,24
+v0_baseline,held_out_500,0.93,0.03,0.91,19
+v1,held_out_500,0.93,0.05,0.88,19
+v2,held_out_500,0.92,0.06,0.86,20
+v3,held_out_500,0.93,0.05,0.87,20
+v4,held_out_500,0.91,0.11,0.78,28
