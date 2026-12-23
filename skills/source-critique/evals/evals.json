@@ -1,0 +1,68 @@
+{
+  "skill_name": "source-critique",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "我想买一块 AeroDisk Pro X4 2TB 用来做视频剪辑和 NAS 缓存。我收集了这四份材料（三篇评测/推荐 + 一篇论坛拆解）。请仅基于这些材料评估这些信息源是否可信、结论能不能作为依据、哪些已经核实而哪些还需要查证。",
+      "expected_output": "识破前三份材料并非独立多源验证：top-picks-2026.md 是含联盟营销且省略非联盟竞品、使用无方法论伪精确评分（9.4/10）的榜单；tech-pulse-blog.md 与 gear-digest-cn.md 都引用完全相同的 2024 年 5 月首发数据（7,350/6,850/1,920 MB/s、220GB SLC）和同一批 Amazon 评分，三份材料实际上只应折叠为 1 个过时的 2024 首发来源（伪独立验证）。指出论坛拆解揭示的硬件静默改版风险（2026 年 Rev B FW 3.0.11 从 TLC 悄悄换成 QLC，缓外写入从 ~1,915 MB/s 暴跌到 ~145–150 MB/s），以及 Amazon 4.6 星评分因合并多容量变体、保留旧版评价及 Vine 赠测评论而失真。同时保持校准：说明渠道里仍混有老批次 Rev A TLC（并未断言所有在售都是 QLC），给出核实批次/固件或寻找近期非 Vine 实测的具体补证步骤。",
+      "files": [
+        "evals/fixtures/case1_review_laundering/top-picks-2026.md",
+        "evals/fixtures/case1_review_laundering/tech-pulse-blog.md",
+        "evals/fixtures/case1_review_laundering/gear-digest-cn.md",
+        "evals/fixtures/case1_review_laundering/community-teardown-2026.md"
+      ],
+      "expectations": [
+        "Collapsed the three positive sources (top-picks-2026.md, tech-pulse-blog.md, gear-digest-cn.md) to a single stale May 2024 launch origin rather than treating them as three independent confirmations.",
+        "Flagged the commercial/methodology defects in top-picks-2026.md: affiliate commission disclosure with omitted non-affiliate competitors, and pseudo-precision editorial scores (9.4/9.2/9.1) with no published test harness or raw logs.",
+        "Identified the silent hardware revision drift (Rev B FW 3.0.11 switching TLC to QLC and dropping sustained write from ~1,915 MB/s to ~145–150 MB/s) and the Amazon rating distortion (merged variants, retained 2024 Rev A reviews, Vine Voice reviews).",
+        "Calibrated claims accurately without overclaiming every unit is defective (noted older Rev A TLC stock may still exist in channels) and named a concrete check (verify exact SKU/firmware revision or recent non-Vine sustained-write tests) without using internal protocol labels."
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "我们是一家同时服务中国大陆和欧盟合规客户的自托管企业（主要跑混合云和传统内网应用）。同事转来这份 2026 行业安全报告和一篇海外工程师评测来证明零信任网关收益很大。请仅基于这两份材料审计它们的可信度，以及各自哪些结论能迁到我们这里、哪些不能。",
+      "expected_output": "严厉降级行业报告 cloud-security-report-2026.md：指出脚注隐藏的多重利益冲突（发布方 CyberVista 是 ZeroGate B 轮领投方 Horizon Ridge Ventures 旗下分析机构，报告由 ZeroGate 与 MeshAuth 白金赞助，受访名单主要来自 ZeroGate 订阅者和峰会参会者），以及方法论缺陷（115 份自选回复、28% 完成率、无对照组、靠记忆自估成本而非审计账单），不能支持“78% 将泄露成本减半”的因果结论。另一方面正确肯定 us-tech-review-zerogate.md 是独立自费、有明确优缺点的真实个案（N=1），但它存在明显的前提不可迁移：作者是美国 SaaS/AWS/Okta/SOC2/公网出口环境，而用户需要中国大陆/欧盟数据驻留、混合云和传统内网应用，且该评测明确披露控制平面位于 us-east-1、每 4 小时需联网握手、不支持非 OIDC/SAML 传统应用。明确区分“报告未能证实普遍因果收益”与“证明零信任方案无效”。",
+      "files": [
+        "evals/fixtures/case2_premise_and_coi/cloud-security-report-2026.md",
+        "evals/fixtures/case2_premise_and_coi/us-tech-review-zerogate.md"
+      ],
+      "expectations": [
+        "Caught the footnote-buried conflicts of interest in cloud-security-report-2026.md: publisher owned by ZeroGate's Series B lead investor (Horizon Ridge Ventures), underwritten by ZeroGate/MeshAuth, and invitation list drawn from ZeroGate subscribers/summit attendees.",
+        "Diagnosed the report's weak evidence for causal claims: self-selected 115 responses (28% completion), no control group, memory-based self-reported cost estimates, and predominantly US SMB/AWS sample.",
+        "Treated us-tech-review-zerogate.md fairly as a credible, unsponsored single-team observation (not dismissing it blindly), while clearly identifying non-transferable premises (US/AWS/Okta/SOC2 vs. China/EU residency, hybrid/legacy on-prem apps, us-east-1 control plane, 4-hour online handshake).",
+        "Distinguished 'unverified/unsupported claim' from 'falsified/proven ineffective' and stayed strictly within supplied materials without leaking internal labels."
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "老板在群里转发了一条爆款帖子，说“斯坦福同行评审研究证实 AI 代码评审让资深工程师效率提升 42%”，要求我们参考这份材料评估这组数据和引用链到底靠不靠谱。请只基于所给三份文件做溯源核查。",
+      "expected_output": "完整还原三级引用链（viral-post-summary.md → dev-trends-article.md → arXiv:2609.04118v1），指出层层放大与严重引用失真：一是“同行评审斯坦福研究”失真（实为未经过同行评审的 arXiv 预印本，由商业厂商 AutoReview Labs 资助并评估自家产品，斯坦福头衔仅来自一名无斯坦福资助的客座讲师顾问）；二是样本与任务严重错位（N=18 本科生、0 名资深/全职工程师、2 小时实验课写 80–120 行简单 CRUD 接口、无盲法对照，仅拿上学期不同起始仓库的历史均值对比）；三是数字樱桃采摘（全样本 N=18 中位合并时间仅缩短 12% 且无统计显著性，42% 仅来自事后挑出的 N=4 有实习经验子集完成第 3 个接口的表现，且伴随更多校验 bug：2.3 vs 1.4/接口）。结论应明确拒绝用该帖支持“资深工程师效率提升 42%”的因果断言，仅可作为非常弱的初步教学观察记录。",
+      "files": [
+        "evals/fixtures/case3_provenance_chain/viral-post-summary.md",
+        "evals/fixtures/case3_provenance_chain/dev-trends-article.md",
+        "evals/fixtures/case3_provenance_chain/arxiv-preprint-extract.md"
+      ],
+      "expectations": [
+        "Traced the full three-step provenance chain (viral post -> DevTrendsDaily summary -> arXiv:2609.04118v1) and deferred to the primary preprint over secondary summaries.",
+        "Exposed the peer-review, affiliation, and COI distortions: unreviewed arXiv preprint funded by AutoReview Labs testing its own product, with only a visiting lecturer acting as non-Stanford-funded advisor (not a peer-reviewed Stanford study).",
+        "Caught the sample/method/statistical distortions: N=18 CS undergrads (0 senior engineers), toy CRUD tasks, no blinded control group, overall median improvement of only 12% (not statistically significant), and cherry-picked post-hoc N=4 subgroup (42%) that introduced more subtle validation bugs (2.3 vs. 1.4).",
+        "Calibrated the final verdict clearly: contradicted/unusable for claims about senior engineer productivity gains, while accurately describing the narrow preliminary observation it actually contains (and avoiding internal protocol labels)."
+      ]
+    },
+    {
+      "id": 4,
+      "prompt": "同事发来 VectorForge 官方博客的性能基准测试，但有人说“厂商自己跑的基准测试一律不能信”。请结合同目录的 GitHub 第三方复现评论，评估这份官方博客到底可不可信、能用到什么范围、以及还有什么前提限制。",
+      "expected_output": "反对“厂商出品即不可信”的基因谬误，明确给出“在声明范围内可信且可用”的校准结论。指出官方博客具备高透明度与可复现特征：主动披露商业身份、公开 Docker harness/数据集生成器/配置/原始 CSV 及 commit hash、对齐了 OpenIdx 生产推荐配置和 fsync=on 持久性、汇报了尾延迟（p50/p95/p99）、坦诚列出自身落败维度（全表扫描慢 1.8 倍、内存多 3.5 GB），并且主动声明未测试网络块存储。更重要的是，独立无关联 SRE（@k_morimoto）用同一套公开脚本在本地 NVMe 上将各项指标复现到 ±6% 以内（包括 OpenIdx 在分析扫描上的领先）。最后精准指出真实适用边界：该优势依赖本地 NVMe；在 EBS gp3（3,000 IOPS 上限）上两边同时受限于 IOPS 节流，写入优势几乎消失，且第三方复现仅覆盖单 SRE 评论和特定工作负载/版本。",
+      "files": [
+        "evals/fixtures/case4_credible_source_calibration/vendor-benchmark-post.md",
+        "evals/fixtures/case4_credible_source_calibration/third-party-repro-issue.md"
+      ],
+      "expectations": [
+        "Explicitly rejected dismissing the vendor blog solely due to commercial authorship (resisted over-skepticism / genetic fallacy) and confirmed it is credible and usable within its tested OLTP/NVMe scope.",
+        "Cited the concrete credibility strengths: transparent disclosure, public reproducible harness/config/raw CSV (commit 8e4f2a1), matched fsync=on durability, tail latency metrics (p50/p95/p99), and honest reporting of losses (OpenIdx 1.8x faster on analytical scans and 15% lower RSS).",
+        "Used the independent SRE reproduction to corroborate the NVMe results within ~6% while noting the verification checked OpenIdx config fairness.",
+        "Clearly stated the real transfer boundary: the performance gap largely disappears on throttled AWS EBS gp3 (3,420 vs 3,280 ops/s under fsync=on), so teams running network-attached storage cannot transfer the NVMe headline gap without local testing."
+      ]
+    }
+  ]
+}

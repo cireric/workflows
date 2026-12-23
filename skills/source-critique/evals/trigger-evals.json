@@ -1,0 +1,82 @@
+[
+  {
+    "query": "帮我核查这三篇对比 SSD 性能的外部评测文章有没有赞助利益冲突、评分注水，或者是不是同源洗稿。",
+    "should_trigger": true
+  },
+  {
+    "query": "老板转发了一条帖子说“斯坦福研究证实某工具让开发效率暴涨 42%”，帮我溯源到一手文献看看引用有没有失真、是不是预印本。",
+    "should_trigger": true
+  },
+  {
+    "query": "这份免费行业白皮书宣称 78% 的企业用零信任后泄露成本减半，帮我查一下发布方和赞助方背景以及样本方法论靠不靠谱。",
+    "should_trigger": true
+  },
+  {
+    "query": "网上这篇 2024 年的路由器高赞评测还能不能信？听说同型号后来偷偷换了缩水主控，而且电商评分还合并了老款评论。",
+    "should_trigger": true
+  },
+  {
+    "query": "这篇美国 SaaS 工程师的自费评测写得很真诚，但我们团队在国内做混合云和等保合规，帮我评估它哪些结论能迁移过来、哪些前提不成立。",
+    "should_trigger": true
+  },
+  {
+    "query": "数据库厂商自己发布的 benchmark 博客到底能不能用？有人说厂商数据一律不可信，但他们公开了 Docker 复现脚本也有第三方复现结果。",
+    "should_trigger": true
+  },
+  {
+    "query": "我搜到五篇科技自媒体都在引用同一个 AI 编程提效数字，帮我判断这是独立多源印证还是 AI 洗稿/伪独立验证。",
+    "should_trigger": true
+  },
+  {
+    "query": "小红书和 B 站上关于这款降噪耳机的推荐一边倒，帮我识别哪些是种草恰饭信号、该去哪交叉验证真实差评。",
+    "should_trigger": true
+  },
+  {
+    "query": "这份安全合规 PPT 引用了一篇 arXiv 预印本和 2019 年的旧标准，帮我审计证据强度和是否已经过时失效。",
+    "should_trigger": true
+  },
+  {
+    "query": "豆瓣上这部片子开分 8.8 但人数不到 8000 且呈 C 型分布，和猫眼差距很大，帮我分析这个评分可信度有多高。",
+    "should_trigger": true
+  },
+  {
+    "query": "结合去年选型报告和两家报价单，我们下月日志审计平台应该续费 Vendor A 还是切到报价低三成的 Vendor B？硬约束是必须离线导出且年费不超 20 万。",
+    "should_trigger": false
+  },
+  {
+    "query": "自研消息队列已经砸了 3 个月 24 万，现在团队舍不得停，帮我判断是继续做完还是停掉切到托管服务。",
+    "should_trigger": false
+  },
+  {
+    "query": "我们这周调了四版风控打分权重，debug 集涨了但线上投诉飙升，帮我排查是不是留出集污染、代理指标失真或混杂消融。",
+    "should_trigger": false
+  },
+  {
+    "query": "我们需要在 256MB 内存限制下设计一个 5 分钟滚动窗口去重和 Top-K 数据结构，并估算精确内存和最坏情况延迟。",
+    "should_trigger": false
+  },
+  {
+    "query": "帮我审查一下这个 git diff，看看里面新加的 FormatRegistry 抽象是不是过度设计，以及把事务提交放进循环有没有破坏原子性。",
+    "should_trigger": false
+  },
+  {
+    "query": "查一下 PostgreSQL 17 官方文档里逻辑复制槽 failover 的配置参数和语法，直接整理给我。",
+    "should_trigger": false
+  },
+  {
+    "query": "把这两篇关于向量数据库的技术文章客观汇总一下，列出各自提到的观点即可，不需要评估可信度或给推荐。",
+    "should_trigger": false
+  },
+  {
+    "query": "运行 pytest 报错 KeyError: 'tenant_id' 在 src/billing/parser.py:88，帮我定位原因并修好。",
+    "should_trigger": false
+  },
+  {
+    "query": "我三个月前决定切微前端，现在维护成本翻倍了，用查理芒格的方式帮我做一次毒舌事后复盘。",
+    "should_trigger": false
+  },
+  {
+    "query": "我已经读完这篇文章了，但没完全理解作者第三段的推导，请你一次只问一个问题来检验我的理解。",
+    "should_trigger": false
+  }
+]
