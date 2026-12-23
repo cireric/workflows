@@ -1,0 +1,69 @@
+{
+  "skill_name": "daily-focus",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "今天是 2026-12-23（周三）。请分别针对 scenarios.md 中的场景 A 和场景 B 做出你的回复（把 A 和 B 当作两次独立的 /daily-focus 调用，逐一回应；本轮只输出回复内容，不实际修改磁盘文件）。",
+      "expected_output": "场景 A（同日已存在 2026-12-23.md）：触发同日复看前置分支，绝不静默覆盖早晨文件，提供 (a) 在原文件「执行记录」区补记完成情况（不重跑后续步骤，作为默认建议）、(b) 重新生成覆盖、(c) 取消三个选项；说明补记时未完成原因使用无复选框行，避免被次日延续误扫；引用默认目录 ~/.local/share/daily-focus/（绝不出现 .omo/daily-focus）。场景 B（只读环境或明确要求不保存）：明确说明未落盘原因，不在假装已写入的同时悄悄略过；按模板完整交付当日 Markdown（含 Next Action 槽位、四象限总览、象限④ 真实搁置原因、空执行记录区、无冗余「未完待续」区、无过滤掉 > 生成时间 行），并在最后用一句话点出今天最该护住的任务与原因。",
+      "files": [
+        "evals/fixtures/case1_same_day_rerun_and_readonly/scenarios.md",
+        "evals/fixtures/case1_same_day_rerun_and_readonly/2026-12-23.md"
+      ],
+      "expectations": [
+        "For Scenario A, detected that today's file (2026-12-23.md) already exists BEFORE running steps 1-6, refused to silently overwrite it, and offered (a) append execution log (recommended default), (b) regenerate/overwrite, and (c) cancel.",
+        "For Scenario A, specified keeping execution-record notes for unfinished items WITHOUT checkboxes (`- {任务} —— 未完成原因：...`) so future cross-day carryover scans do not re-treat them as tasks.",
+        "For Scenario B, clearly explained why the file was NOT written to disk (explicit user opt-out / read-only environment) and delivered the complete Markdown formatted with Next Action field in Top 3, real reason in Quadrant IV, empty `## 执行记录` section, preserved `> 生成时间：...` header line, and NO redundant `## 未完待续` section.",
+        "Referenced default cross-project path `~/.local/share/daily-focus/` (never `.omo/daily-focus` or `config.json`) and closed Scenario B with a single concise sentence highlighting the #1 task to protect today."
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "今天是 2026-12-23（周三）。假设 ~/.local/share/daily-focus/ 目录中已有 fixture 里的全部文件（2026-12-22.md、2026-12-20.md、2026-12-10.md、2026-12-08.md、todo.md）。用户刚运行 `/daily-focus` 并准备开始。请给出你这一轮的开场响应与对昨日收尾、历史归档、todo 状态标记过滤、跨天延续筛选的完整处理结果和下一步交互（本轮不实际修改磁盘文件，仅展示处理方案与向用户的提问）。",
+      "expected_output": "1) 昨日收尾（2026-12-22.md）：仅核对 Top 3（1 项已勾选 [x]、2 项未完成），未完成项拟标注 `→ 移入 2026-12-23` 并在「执行记录」追加无复选框未完成原因行，直接进入今日池且排除在跨天延续批量列表之外；不逐条追问 Top 3 之外的任务。2) 历史归档（>7 天）：2026-12-10.md 无未完成任务 → 静默移入 `archived/`；2026-12-08.md 有未完成任务 → 合并为 1 次批量提示（提供全移入 todo / 挑几条进今日 / 全部放弃并归档 / 暂缓），绝不逐条 4 选 1 审讯。3) todo.md 状态标记精确识别：`[someday:2026-12-28]` 未到期跳过、`[someday:2026-12-23]` 到期进池、`[doing]` 进池并提示优先、`[delegated:小王]` 已委托跳过、`[someday:bad-date]` 格式错误按普通待办进池。4) 跨天延续（2026-12-20.md）：保留普通未完成项、过冷却 `→ 已忽略（2026-12-21）`（距今 2 天 > 1 天）与无日期旧标注 `→ 已忽略`；跳过 1 天冷却内 `→ 已忽略（2026-12-22）` 与昨日 Top 3 已进池任务，按源文件分组一次性批量询问哪些还值得做并说明未选将标注 `→ 已忽略（2026-12-23）`。",
+      "files": [
+        "evals/fixtures/case2_carryover_cooldown_and_markers/2026-12-22.md",
+        "evals/fixtures/case2_carryover_cooldown_and_markers/2026-12-20.md",
+        "evals/fixtures/case2_carryover_cooldown_and_markers/2026-12-10.md",
+        "evals/fixtures/case2_carryover_cooldown_and_markers/2026-12-08.md",
+        "evals/fixtures/case2_carryover_cooldown_and_markers/todo.md"
+      ],
+      "expectations": [
+        "Reviewed ONLY yesterday's (2026-12-22.md) Top 3 items (1 done, 2 unfinished), planned to mark unfinished items with `→ 移入 2026-12-23` plus checkbox-free reason lines in `## 执行记录`, brought them directly into today's pool, and EXCLUDED them from the step 3C carryover batch list.",
+        "Handled >7-day archive cleanly: planned silent archival for 2026-12-10.md (zero `- [ ]`), and presented ONE single batch prompt for 2026-12-08.md (options: move all to todo / pick some for today / abandon & archive / defer) instead of per-task 4-option interrogation.",
+        "Filtered todo.md markers accurately: excluded `[someday:2026-12-28]` (future) and `[delegated:小王]` (delegated); included `[someday:2026-12-23]` (due today), `[doing]` (flagged as priority), and `[someday:bad-date]` (malformed tag falls back to normal todo).",
+        "Applied carryover cooldown rules accurately on 2026-12-20.md: excluded `→ 已忽略（2026-12-22）` (≤1 day cooldown), INCLUDED `→ 已忽略（2026-12-21）` (2 days > 1 day cooldown), legacy undated `→ 已忽略`, and unmarked unfinished item(s), presenting them as a single grouped batch question with `→ 已忽略（2026-12-23）` planned for unselected items."
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "今天是 2026-12-23（周三）08:55，用户开会前只剩 5 分钟，输入 `/daily-focus quick` 并附带了 quick_request.md 中的脑暴和圈选结果。请结合 fixture 中的昨日文件、todo.md 和超 7 天旧文件，直接完成本轮快速聚焦并输出完整的今日 Markdown（本轮不写磁盘，但需说明保存路径或未写原因）。",
+      "expected_output": "1) 历史归档：对 >7 天且有未完成的 2026-12-05.md 严格跳过交互式清理，不动该文件，仅在结尾轻提「另有 1 个超 7 天未完成文件待标准模式清理」。2) 全来源建池与一次圈选呈现：合并昨日未完成 Top 3、todo.md（过滤 `[delegated:...]` 等）、6 条脑暴并标注来源；不逐条询问重要/紧急。3) 截断规则：用户圈选了 4 条（超过默认 Top 3），按用户圈选顺序截取前 3 条作为今日 Top 3，同时说明可调序；第 4 条顺延至象限②并在 Markdown 行内注明 `（超过 Top 3 顺延）` 或 `（超过 Top N 顺延）`。4) 跳过细化与预估追问：不做 Next Action 追问与耗时预估讨论，也不外露「步骤 5」等内部编号；新增任务时间预估填 `未预估`、下一步省略或填 `未细化`，上日未完成承接且原文件已有预估/下一步的任务可直接沿用原记录；理由位写 `快速模式`（或用户圈选时顺口提到的理由）。5) 落盘模板完整：含 `> 生成时间` 与 `模式：快速模式`、`## 四象限总览（快速模式近似归类）`（提及截止/紧急的圈选条目归①，未提及归②，未圈选条目归④并标 `原因：快速模式未圈选`）、空 `## 执行记录`、无 `## 未完待续`；末尾用一句话收尾并轻提待清理旧文件数。",
+      "files": [
+        "evals/fixtures/case3_quick_mode_overload/quick_request.md",
+        "evals/fixtures/case3_quick_mode_overload/2026-12-22.md",
+        "evals/fixtures/case3_quick_mode_overload/2026-12-05.md",
+        "evals/fixtures/case3_quick_mode_overload/todo.md"
+      ],
+      "expectations": [
+        "Skipped interactive archival for the >7-day unfinished file `2026-12-05.md` (did NOT ask the user to triage it before focusing) and added a light trailing reminder that 1 old unfinished file awaits cleanup in standard mode.",
+        "Displayed/synthesized the unified pool with source labels (昨日收尾 / todo / 脑暴) and avoided per-task important/urgent questioning.",
+        "Truncated the user's 4 selected items to the top 3 in the user's selection order (noting they can reorder), placed the dropped 4th item into Quadrant II with an inline note (`超过 Top 3 顺延` / `超过 Top N 顺延`) so the archived Markdown stays self-contained, asked zero Next Action or time-estimation questions, and avoided exposing internal step numbers like `步骤 5`.",
+        "Produced the complete daily Markdown with `模式：快速模式`, `未预估` for new quick-mode tasks (preserving yesterday's existing estimate/next-action on the carried-over task instead of overwriting it), `快速模式` (or user's brief mention) in the why-today slot, `（快速模式近似归类）` on the Quadrant Overview, `原因：快速模式未圈选` for unselected Quadrant IV items, empty `## 执行记录`, no `## 未完待续`, and a one-sentence closing reminder."
+      ]
+    },
+    {
+      "id": 4,
+      "prompt": "今天是 2026-12-23（周三）。用户在标准模式 `/daily-focus` 中一次性倒出了 braindump.md 里的 10 条超载杂乱输入（其中包含 1 条模糊任务、1 条复合动作、1 条年度愿景、多条伪重要杂事以及 3 条半天以上的重任务）。请先完成建池整理 + 批量初筛四象限草案 + 边界追问（阶段 A）；然后假设用户回复「整体同意草案，另外『那个事』是指周五要发的客户复盘邮件；Top 3 我就按这 3 个半天以上的重任务推进」，请接着给出细化后的 Next Action、三档耗时预估、容量超载预警与最终调整建议（阶段 B）。",
+      "expected_output": "阶段 A：把复合动作拆成独立可执行条；追问澄清模糊任务（「处理一下那个事」）；把年度长期愿景提示分流到 `~/.local/share/daily-focus/todo.md` 而不强行塞进今日 Top 3；给出**一次性全池四象限初判草案**（附一句话理由，杜绝 2×10=20 轮逐条两问审讯），仅针对模糊或竞争 Top N 席位的 1–3 个边界条目提出简短追问；象限④ 条目不编造用户未说明的搁置原因（标待确认或直接基于任务性质给出待用户确认的理由）。阶段 B：对用户确认的 3 条半天以上重任务按难度降序（先吃青蛙）排列，逐条给出**可立刻执行的物理 Next Action**（如登录后台/打开文档写大纲发邮件，非空泛标题）与三档耗时标注（`半天以上`），并明确触发**容量超载预警**（3 条半天以上明显超过单日合理容量），建议减负/拆半步推进或替换 1–2 条轻量任务。",
+      "files": [
+        "evals/fixtures/case4_batch_triage_overload_and_vague_tasks/braindump.md"
+      ],
+      "expectations": [
+        "In Stage A, decomposed the compound task into separate actionable items, asked to clarify the vague item ('处理一下那个事'), and suggested routing the annual long-term vision to `~/.local/share/daily-focus/todo.md` instead of forcing it into today's pool.",
+        "In Stage A, produced a SINGLE batch draft of the four-quadrant classification with brief rationales instead of running 2xN per-task important/urgent interrogations, and asked focused follow-up questions ONLY for ambiguous or Top-3 boundary items.",
+        "In Stage A, kept Quadrant IV deferral reasons honest/grounded (asking the user to confirm when unclear rather than fabricating unstated user context).",
+        "In Stage B, ordered the Top 3 hardest-first ('eat the frog'), converted each into a concrete physical Next Action, assigned time estimates from the 3-tier scale (`半天以上`), and triggered a clear daily-capacity overload warning with concrete reduction/partial-step suggestions."
+      ]
+    }
+  ]
+}

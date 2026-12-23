@@ -1,6 +1,6 @@
 # ADR-0003: Configurable Archive Threshold (archive_days)
 
-**Status:** Accepted
+**Status:** Superseded by ADR-0006 (移除 `config.json`，`archive_days=7` 默认值内联 `SKILL.md` 并支持口头覆盖；保留 3C 窗口与归档阈值独立的原则)
 **Date:** 2026-08-18
 **Supersedes:** ADR-0002, Deferred item ("Configurable archive threshold (7 days as default) — not needed yet")
 

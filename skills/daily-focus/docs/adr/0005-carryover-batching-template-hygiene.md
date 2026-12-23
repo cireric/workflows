@@ -1,6 +1,6 @@
 # ADR-0005: Carry-over Batching, Template Hygiene & Marker Single-Source
 
-**Status:** Accepted
+**Status:** Amended by ADR-0006 (模板整合至 `references/daily-focus-format.md` 并补齐 Next Action 槽位、移除冗余 `未完待续` 区；Deferred 中的隔天收尾回退与 evals 基线已落地)
 **Date:** 2026-08-19
 **Supersedes:** none（实现 ADR-0004 Deferred 中的两项：3C 批量化/忽略冷却、模板占位说明；标记单一事实源为本次新增决策，不取代任何既有决策）
 

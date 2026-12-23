@@ -1,6 +1,6 @@
 # ADR-0002: Time-based Archive for Historical Daily Focus Files
 
-**Status:** Partially superseded by ADR-0003 (Deferred — configurable archive threshold)
+**Status:** Partially superseded by ADR-0003 (Deferred — configurable archive threshold)；Amended by ADR-0006 (有未完成任务旧文件改为单次批量提示，`quick` 模式跳过交互清理)
 **Date:** 2026-07-30
 **Supersedes:** ADR-0001, Decision #1 (archive rule)
 

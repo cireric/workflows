@@ -1,6 +1,6 @@
 # ADR-0004: Interaction & Config Consistency Refinements
 
-**Status:** Accepted（Deferred 第 2 项中的 3C 批量化/忽略冷却与模板占位说明已由 ADR-0005 实现；第 1 项快速模式激进版与第 2 项中的归档「保持原样」仍开放）
+**Status:** Amended by ADR-0006 (移除 `config.json` 与重复配置表；`quick` 模式与同日幂等分支保留并收敛至 `SKILL.md` 单一事实源)（Deferred 第 2 项中的 3C 批量化/忽略冷却与模板占位说明已由 ADR-0005 实现；第 1 项快速模式激进版与第 2 项中的归档「保持原样」仍开放）
 **Date:** 2026-08-19
 **Supersedes:** none（SKILL.md 指令级修订，不取代既有 ADR 决策；快速模式此前仅零散写在 SKILL.md/description 中，未入 ADR）
 
