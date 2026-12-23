@@ -1,0 +1,82 @@
+[
+  {
+    "query": "帮我审查一下这份客服退款 Agent 的系统提示词，最近叠了 6 个事故补丁，规则好像自相矛盾了，帮我诊断并瘦身改写。",
+    "should_trigger": true
+  },
+  {
+    "query": "我要派发一个子代理去重构解析模块，帮我写一份自包含、上下文边界清晰、完成标准可核查的 subagent brief。",
+    "should_trigger": true
+  },
+  {
+    "query": "同事要把我们 35 行的发票 JSON 抽取 API prompt 扩成 150 行，加上 CPA 人设、CoT 和 10 条 NEVER 禁令，帮我看看有必要吗、该怎么改。",
+    "should_trigger": true
+  },
+  {
+    "query": "帮我审查一下我们项目里的 AGENTS.md，是不是太长、有重复规则或无效的“务必认真”类废话，哪些应该拆成按需指针？",
+    "should_trigger": true
+  },
+  {
+    "query": "我们把一个复杂代码迁移 Agent 部署到了容易长会话忘约束的中档模型上，帮我按操作可逆性重新设计它的护栏和阶段性检查点。",
+    "should_trigger": true
+  },
+  {
+    "query": "帮我给一个无状态 JSON 分类 API 编写提示词模板，包含缺失字段、空输入和非法文本的边界约定与正向输出约束。",
+    "should_trigger": true
+  },
+  {
+    "query": "这份新写的 SKILL.md 里全是“不要做 X / 严禁 Y”的负向禁令，而且把某个特定项目的路径硬编码进通用规则了，帮我重构。",
+    "should_trigger": true
+  },
+  {
+    "query": "帮我把这份提示词里针对上周某次工单的补丁禁令提炼成带 causal why 的通用原则，避免同类问题再绕过字面禁令。",
+    "should_trigger": true
+  },
+  {
+    "query": "同一个任务分别要跑在轻量快模型（128k 窗口）和旗舰推理模型上，帮我根据执行者能力差异裁剪两版指令。",
+    "should_trigger": true
+  },
+  {
+    "query": "这份评测脚本用的 judge prompt 总是形式化打满分，帮我诊断一下它的完成判据和可观测字段哪里写虚了。",
+    "should_trigger": true
+  },
+  {
+    "query": "帮我评估一下这个 GitHub 仓库适不适合封装成一个 Agent Skill，如果适合再帮我转换。",
+    "should_trigger": false
+  },
+  {
+    "query": "帮我给客户写一封礼貌的道歉邮件，解释这次账单扣款重复的问题并说明退款流程。",
+    "should_trigger": false
+  },
+  {
+    "query": "帮我写一份下个季度的产品需求文档（PRD），说明新增导出过滤功能的用户故事和验收范围。",
+    "should_trigger": false
+  },
+  {
+    "query": "帮我审查一下这个 git diff，看看里面新加的 FormatRegistry 和共享可变 ctx 是不是过度抽象。",
+    "should_trigger": false
+  },
+  {
+    "query": "我们的异常订单检测规则调了四轮权重，debug 集升了但留出集跌了，帮我设计单变量消融实验和 FP/FN 分桶。",
+    "should_trigger": false
+  },
+  {
+    "query": "根据两份报价单和选型报告，帮我判断我们下季度应该继续用模型厂商 A 还是迁到报价更低的厂商 B。",
+    "should_trigger": false
+  },
+  {
+    "query": "老板转发的帖子说“斯坦福研究证实 AI 代码评审提效 42%”，帮我溯源核查它的引用链、样本和预印本状态。",
+    "should_trigger": false
+  },
+  {
+    "query": "pytest 运行报错 ValueError: invalid literal for int() in src/parser.py:42，帮我定位原因并修好。",
+    "should_trigger": false
+  },
+  {
+    "query": "Python 里 dataclass(frozen=True) 和 NamedTuple 有什么区别？简短解释一下就行。",
+    "should_trigger": false
+  },
+  {
+    "query": "帮我把 src/utils.py 用 ruff 格式化一下，补齐缺少的 docstring。",
+    "should_trigger": false
+  }
+]

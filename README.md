@@ -51,6 +51,7 @@ tests/                      test_skill_contract.py（skill 目录结构校验）
 - [algorithm-design](skills/algorithm-design/README.md)：算法设计与验证实验——双模式覆盖确定性算法/数据结构设计与启发式/数据驱动调优（含 `references/` 与 `evals/`）
 - [coding-taste](skills/coding-taste/README.md)：编程品味与设计闸门——编码防过度抽象、单一权威校验、diff 简化评审（含 `evals/` 多文件 fixtures）
 - [decision-analysis](skills/decision-analysis/docs/usage.md)：事前决策分析——在现实约束与已有报告下给出可推翻的建议：行动、试点还是维持现状（含 `references/` 与 `evals/`）
+- [prompt-engineering](skills/prompt-engineering/README.md)：提示词设计与审查——面向 LLM 执行者编写、诊断与瘦身 API 模板、子代理委派、Agent 系统提示词与 `SKILL.md`/`AGENTS.md`（含 `references/` 与 `evals/`）
 - [source-critique](skills/source-critique/README.md)：外部信源与主张批判——评估文章、报告、评测、预印本与社区帖的可信度、利益冲突、溯源独立性与前提迁移（含 `references/` 与 `evals/`）
 
 ## 开发与验证

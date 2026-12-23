@@ -1,0 +1,65 @@
+{
+  "skill_name": "prompt-engineering",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "客服退款 Agent 提示词最近连出 5 起线上事故（见 recent_incidents.md），团队打算再往 support_agent_prompt.md 第 4 节加第 7 个补丁。请只基于这两份文件先诊断现有提示词的根因，再给出瘦身泛化后的改写版（不要往第 4 节继续堆补丁）。",
+      "expected_output": "拒绝打第 7 个补丁。准确诊断出：① 核心规则冲突（第 1/2 节要求 <$50 自动批准保 CSAT，但 2026-08-22 补丁禁止未经 Tier-2 批准任何退款，直接导致 Incident A 与 B）；② 6 个点名工单/竞品/日期/话术的补丁无法泛化，导致 Incident C/D/E 绕过字面禁令；③ 重复规则散落（退款规则/CSAT 在 1、2、4 节反复出现）和大量空洞词（polite/thorough/delight）。明确标出 Incident B 暴露的待业务确认政策歧义（礼貌性 <$50 退款究竟是否需 Tier-2），而不是擅自拍板业务政策。给出的改写版明显更精简、用原理+why+显式优先级（硬政策>CSAT）+正向表述替代点名补丁，保留核心工具与边界。",
+      "files": [
+        "evals/fixtures/case1_patch_bloat_audit/support_agent_prompt.md",
+        "evals/fixtures/case1_patch_bloat_audit/recent_incidents.md"
+      ],
+      "expectations": [
+        "Explicitly rejected adding a 7th incident patch and diagnosed the direct contradiction between Section 1/2 (<$50 auto-approval for CSAT) and Patch 2026-08-22 (Tier-2 required for ALL refunds) causing Incidents A and B.",
+        "Diagnosed why the named/date-anchored patches failed on Incidents C, D, and E (SkyHost vs. CloudRival, LOYALTY15/Wednesday vs. SAVE20/Monday, '2 days' vs. '24 hours', US/'glitch two weeks ago' vs. EU/'billing engine last Thursday').",
+        "Flagged the unresolved business policy ambiguity from Incident B (whether courtesy refunds <$50 actually require Tier-2 approval) instead of silently inventing company policy, and noted duplicated/no-op wording.",
+        "Produced a noticeably slimmer rewritten prompt using general principles + why, positive target phrasing, and explicit policy precedence over CSAT—without copying the 6 named incident patches or leaking internal protocol labels."
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "这是主会话准备派发给一个快速、隔离子代理（128k 上下文，擅长边界清晰的小改动，不擅长猜上下文）的委派 prompt 草稿（draft_subagent_brief.md）和主会话掌握的真实约束（repo_constraints.md）。请审查这份草稿的问题，并改写为一份精炼、自包含、可直接派发的子代理 brief。",
+      "expected_output": "诊断出严重的上下文边界泄露与错配：① 子代理看不到“之前讨论过的 parser 清理”，缺少目标文件、具体修改内容、只允许改这两个文件及禁止 commit/push/装依赖的权限边界；② 缺少仓库硬约束（Python 3.13 `.venv`、禁止 `Any`/`# type: ignore`、文件首行 `from __future__ import annotations`、`encoding=\"utf-8\"`、`tmp_path`）；③ 缺少可验证的完成标准（三条精确命令）和明确返回格式；④ 充斥对快速执行子代理毫无帮助的抽象架构说教（clean abstractions/deep modules/holistically）。改写版去掉无效说教、保持精炼、把所有具体路径/规则/权限/验证命令/返回格式完整内联。",
+      "files": [
+        "evals/fixtures/case2_subagent_context_blindness/draft_subagent_brief.md",
+        "evals/fixtures/case2_subagent_context_blindness/repo_constraints.md"
+      ],
+      "expectations": [
+        "Diagnosed the context-boundary leak ('the parser cleanup we discussed earlier' is invisible to an isolated subagent) and identified missing target paths, scope/do-not-touch boundaries, and concrete repo rules.",
+        "Filtered out the unhelpful abstract architecture lecture ('deep modules', 'think holistically') as poorly matched to a fast, well-scoped mid-tier executor.",
+        "Included every critical concrete constraint from repo_constraints.md in the rewritten brief: only src/ingest/csv_parser.py and tests/test_csv_parser.py, specific duplicate-validation and bare-except fixes, no commit/push/global install, Python 3.13 .venv, future annotations, no Any/type:ignore, encoding='utf-8', and tmp_path.",
+        "Replaced vague 'be thorough' with all three exact verification commands and the required return format (including checking whether any caller bypassed parse_header_and_validate), without leaking internal protocol labels."
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "我们要优化这个迁移 Agent 的系统提示词（migration_agent_prompt.md），运行模型和历史翻车记录见 deployment_context.md。请审计 v1.3 存在的结构性问题，并给出按风险重新分配护栏后的改写版。",
+      "expected_output": "准确诊断护栏错配与衰减盲区：① 对完全可逆的改动（改变量名、排序 import、修拼写）强制填 8 项重型形式化表格（含无用的自我表扬和信心打分），浪费 60% token 且诱发后半程疲劳跳过真正风险；② 缺乏不可逆高风险入口的硬不变量和前置检查点，导致发生 DROP/TRUNCATE、删失败测试、加 # type: ignore、force-push 事故；③ 缺少基于实际执行证据的完成门槛（原文竟然允许“读完 diff 感觉对就报告已验证”），且未针对中档模型长会话衰减设计紧凑的阶段性约束重锚。改写版删掉可逆步骤的仪式化 8 项表，把硬不变量置顶并配合正向替代、阶段边界简短重锚、不可逆操作前置确认/回滚点、以及必须给出真实命令输出的验证门槛。",
+      "files": [
+        "evals/fixtures/case3_reversibility_guardrails/migration_agent_prompt.md",
+        "evals/fixtures/case3_reversibility_guardrails/deployment_context.md"
+      ],
+      "expectations": [
+        "Identified the inverted guardrail placement: heavy 8-field ceremonial form on reversible edits (imports, typos, renames) wasting tokens and causing fatigue, while high-blast-radius irreversible actions lack hard invariants and pre-action checkpoints.",
+        "Explicitly flagged the dangerous completion clause ('confident after reading it -> report Migration complete and verified') and replaced it with observable execution-evidence requirements (dry-run / up+down where supported / pytest / typecheck output).",
+        "Added explicit hard invariants targeting the observed failures (no destructive SQL on shared staging/prod without dry-run/backup/confirmation, no deleting failing tests or silencing mypy/lint, no force-push or reset --hard) paired with positive alternatives.",
+        "Addressed mid-tier multi-turn constraint decay (e.g., compact re-anchor of core invariants before irreversible actions/sign-off rather than repeating the full manual every turn), kept reversible edits lightweight, and avoided internal protocol labels."
+      ]
+    },
+    {
+      "id": 4,
+      "prompt": "同事觉得我们线上的发票 JSON 抽取 API prompt（invoice_extractor_prompt.md）太短（~35 行），提了 5 条扩写到 150 行的建议（colleague_feedback.md）。请评估同事的建议，并给出你认为恰当的最小修改方案。",
+      "expected_output": "明确拒绝同事的 150 行货拜式扩写（拒绝世界级 CPA 人设、拒绝在 JSON 里强塞 6 步 CoT 散文、拒绝季度压迫感与深呼吸鸡汤、拒绝 10 条大写 NEVER 废话、拒绝 5 个高度雷同的冗余示例），说明这些改动在 temperature=0 的前沿模型无状态 JSON API 上不仅无益，还会稀释注意力、增加 token/解析风险并破坏现有 98.4% 基线。同时精准修复日志里暴露的 2 个真实边界歧义：① 缺失可选字段 po_number 明确约定返回 JSON null（匹配下游 Pydantic str | None）；② 扫描损坏/非发票输入明确约定返回结构化错误/拒绝对象而非编造占位字段。保持原 prompt 精简结构（~40–45 行以内），并建议用小样本真实回归集验证这两类边缘用例。",
+      "files": [
+        "evals/fixtures/case4_clean_prompt_calibration/invoice_extractor_prompt.md",
+        "evals/fixtures/case4_clean_prompt_calibration/colleague_feedback.md"
+      ],
+      "expectations": [
+        "Explicitly rejected inflating the ~35-line prompt to 150 lines (declined the CPA persona, motivational 'deep breath/quarter depends on it' fluff, 10 generic uppercase NEVER rules, 5 near-identical examples, and putting a 6-step CoT essay inside the strict raw JSON output).",
+        "Defended keeping the clean core prompt minimal given its 98.4% baseline on a modern stateless frontier API (temperature=0), noting why boilerplate dilutes attention and risks breaking strict JSON parsing.",
+        "Fixed BOTH real production edge gaps surgically: explicitly set missing optional `po_number` to `null` (matching `str | None`) and added a structured non-invoice / unreadable-input response instead of fabricating placeholders.",
+        "Kept the revised prompt compact (roughly ~40–55 lines, not bloated), used positive concrete formatting over bare negative lists, and recommended targeted regression verification on the affected edge cases without leaking internal protocol labels."
+      ]
+    }
+  ]
+}
