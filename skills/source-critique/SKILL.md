@@ -7,11 +7,10 @@ description: >
   vendor reports or benchmarks, product reviews, academic preprints, or
   community/social posts; tracing cited statistics to primary origins; or
   checking sponsorship bias, citation laundering, silent version drift, and
-  cross-market premise mismatch. Skip for buy/migrate/adopt decisions (use
-  decision-analysis), algorithm design or internal offline experiments (use
-  algorithm-design), code/diff/interface review (use coding-taste), first-party
-  repo code/test verification, neutral summaries without credibility judgment,
-  and straightforward official API/docs lookup where authority is settled.
+  cross-market premise mismatch. Skip for buy/migrate/adopt decisions, internal
+  offline experiments or heuristic tuning, first-party repo code/test
+  verification, neutral summaries without credibility judgment, and
+  straightforward official API/docs lookup where authority is settled.
 ---
 
 # Source Critique

@@ -8,8 +8,8 @@ description: >
   inspecting real data before building rules, designing verification experiments
   or benchmarks, or iterating on scoring, ranking, matching, dedup, or anomaly
   heuristics. Skip for module decomposition, interfaces, or abstraction
-  refactoring (use coding-taste), vendor/stack adoption decisions (use
-  decision-analysis), obvious local bug fixes, and straightforward stdlib use.
+  refactoring, vendor/stack adoption decisions, obvious local bug fixes, and
+  straightforward stdlib use.
 ---
 
 # Algorithm Design
