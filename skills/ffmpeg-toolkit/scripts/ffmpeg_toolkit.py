@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """FFmpeg Toolkit CLI — wraps ffmpeg/ffprobe for common video processing.
 
-Usage: cli.py <operation> [options] <input...> [output]
+Usage: ffmpeg_toolkit.py <operation> [options] <input...> [output]
 """
 from __future__ import annotations
 
@@ -344,7 +344,11 @@ def _build_parser() -> argparse.ArgumentParser:
                                default=argparse.SUPPRESS)
 
     parser = argparse.ArgumentParser(description="FFmpeg Toolkit CLI")
-    parser.add_argument("--overwrite", action="store_true")
+    parser.add_argument(
+        "--overwrite",
+        action="store_true",
+        default=_config.get("overwrite") is True,
+    )
     parser.add_argument("--verbose", action="store_true")
     subs = parser.add_subparsers(dest="command", required=True)
 

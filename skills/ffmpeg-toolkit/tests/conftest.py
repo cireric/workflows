@@ -8,7 +8,11 @@ from typing import List, NamedTuple, Optional, Sequence
 
 import pytest
 
-from ffmpeg_toolkit import cli
+_SCRIPTS_DIR = str(Path(__file__).resolve().parent.parent / "scripts")
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+
+import ffmpeg_toolkit as cli
 
 
 class FakeBins(NamedTuple):

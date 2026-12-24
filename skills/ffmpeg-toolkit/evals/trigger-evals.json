@@ -1,0 +1,122 @@
+[
+  {
+    "query": "把这个本地 demo.mov 转成 mp4 格式",
+    "should_trigger": true,
+    "category": "positive"
+  },
+  {
+    "query": "这个视频太大了，帮我压一下放到同目录",
+    "should_trigger": true,
+    "category": "positive"
+  },
+  {
+    "query": "Resize ~/Movies/recording.mp4 to 720p keeping aspect ratio",
+    "should_trigger": true,
+    "category": "positive"
+  },
+  {
+    "query": "截取 ~/Desktop/talk.mp4 从 00:01:30 开始的 45 秒片段",
+    "should_trigger": true,
+    "category": "positive"
+  },
+  {
+    "query": "Concat clip1.mp4 and clip2.mp4 into final.mp4; re-encode if their codecs differ",
+    "should_trigger": true,
+    "category": "positive"
+  },
+  {
+    "query": "把桌面上已有的 meeting.mp4 提取出 mp3 音轨",
+    "should_trigger": true,
+    "category": "positive"
+  },
+  {
+    "query": "给这个本地视频静音，或者把背景音换成新录的 bgm.wav",
+    "should_trigger": true,
+    "category": "positive"
+  },
+  {
+    "query": "Turn the first 4 seconds of local demo.mp4 into a 480px GIF at 10 fps",
+    "should_trigger": true,
+    "category": "positive"
+  },
+  {
+    "query": "把这个视频加速到 2 倍速并顺时针旋转 90 度",
+    "should_trigger": true,
+    "category": "positive"
+  },
+  {
+    "query": "Inspect the codec, resolution, and duration of ~/Downloads/sample.mkv with ffprobe",
+    "should_trigger": true,
+    "category": "positive"
+  },
+  {
+    "query": "帮我把这个 B 站视频下载到桌面：https://www.bilibili.com/video/BV1xx411c7mD",
+    "should_trigger": false,
+    "category": "near_neighbor_video_download"
+  },
+  {
+    "query": "Download this YouTube playlist items 1 to 3 to ~/Downloads",
+    "should_trigger": false,
+    "category": "near_neighbor_video_download"
+  },
+  {
+    "query": "Extract the audio track from https://youtu.be/dQw4w9WgXcQ as an mp3 into ~/Music",
+    "should_trigger": false,
+    "category": "near_neighbor_video_download"
+  },
+  {
+    "query": "把这个抖音链接里的音频单独抽出来保存成 m4a",
+    "should_trigger": false,
+    "category": "near_neighbor_video_download"
+  },
+  {
+    "query": "先别下载，帮我查一下 https://www.youtube.com/watch?v=dQw4w9WgXcQ 有哪些清晰度和格式",
+    "should_trigger": false,
+    "category": "near_neighbor_video_download"
+  },
+  {
+    "query": "yt-dlp 下载这个流媒体链接报 HTTP Error 403，帮我排查一下",
+    "should_trigger": false,
+    "category": "near_neighbor_video_download"
+  },
+  {
+    "query": "把这篇知乎专栏 https://zhuanlan.zhihu.com/p/123456 原样存成 Markdown 放进知识库",
+    "should_trigger": false,
+    "category": "near_neighbor_url2md"
+  },
+  {
+    "query": "Clip this Reddit long post URL into my inbox as Markdown without summarizing",
+    "should_trigger": false,
+    "category": "near_neighbor_url2md"
+  },
+  {
+    "query": "H.264 和 H.265 编码有什么区别？为什么同样码率画质不同？",
+    "should_trigger": false,
+    "category": "negative"
+  },
+  {
+    "query": "把本地 subtitles.srt 里的中文字幕润色得更自然一些",
+    "should_trigger": false,
+    "category": "negative"
+  },
+  {
+    "query": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+    "should_trigger": false,
+    "category": "negative"
+  },
+  {
+    "query": "帮我下载这个 GitHub release 的 tar.gz 压缩包并解压",
+    "should_trigger": false,
+    "category": "negative"
+  },
+  {
+    "query": "帮我用 Python 写一个支持断点续传的通用 HTTP 文件下载脚本",
+    "should_trigger": false,
+    "category": "negative"
+  },
+  {
+    "query": "帮我 review 一下这个重构后的 git diff 有没有过度设计",
+    "should_trigger": false,
+    "category": "negative"
+  }
+]

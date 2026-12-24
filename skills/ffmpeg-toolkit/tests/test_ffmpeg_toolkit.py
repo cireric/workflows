@@ -454,6 +454,44 @@ class TestOverwrite:
         log = fake_bins.read_log()
         _assert_token(log[0], "-y")
 
+    def test_config_overwrite_true_allows_existing_and_uses_y(
+        self, fake_bins, monkeypatch
+    ):
+        import ffmpeg_toolkit as cli
+
+        out = fake_bins.input.parent / "out.mp4"
+        out.write_text("existing")
+        monkeypatch.setitem(cli._config, "overwrite", True)
+        result = fake_bins.run(["convert", str(fake_bins.input), str(out)])
+        assert result.exitcode == 0
+        log = fake_bins.read_log()
+        _assert_token(log[0], "-y")
+        _assert_no_token(log[0], "-n")
+
+    def test_config_overwrite_false_rejects_existing(
+        self, fake_bins, monkeypatch
+    ):
+        import ffmpeg_toolkit as cli
+
+        out = fake_bins.input.parent / "out.mp4"
+        out.write_text("existing")
+        monkeypatch.setitem(cli._config, "overwrite", False)
+        result = fake_bins.run(["convert", str(fake_bins.input), str(out)])
+        assert result.exitcode == 2
+        assert result.stderr != ""
+
+    def test_config_overwrite_non_bool_truthy_does_not_enable_overwrite(
+        self, fake_bins, monkeypatch
+    ):
+        import ffmpeg_toolkit as cli
+
+        out = fake_bins.input.parent / "out.mp4"
+        out.write_text("existing")
+        monkeypatch.setitem(cli._config, "overwrite", "false")
+        result = fake_bins.run(["convert", str(fake_bins.input), str(out)])
+        assert result.exitcode == 2
+        assert result.stderr != ""
+
 
 class TestVerbose:
     def test_verbose_prints_argv(self, fake_bins):
