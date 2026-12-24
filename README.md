@@ -27,8 +27,10 @@ pi/
   docs/                     prompts.md 使用指南 + templates/PLAN.md
 dsh/
   AGENTS-dsh.md             dsh 全局指令
-  skills/                   4 个 dsh 专属 skill
+  skills/                   3 个 dsh 专属 skill
   plugins/                  3 个 dsh plugin（package.json + cordis.patch.yml）
+  docs/lsp-setup.md         DSH 官方 LSP 装配与排障
+  evals/                    AGENTS-dsh.md 工具选择行为回归评测
 agents/                     researcher.md、deepworker.md
 docs/                       adr/（决策）、agents/（约定）、research/（本地笔记）
 scripts/                    cleanup.py
