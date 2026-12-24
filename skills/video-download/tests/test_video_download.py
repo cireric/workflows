@@ -63,6 +63,36 @@ class TestDownload:
         assert "--format" in log
         assert "bv*[height<=720]+ba/b" in log
 
+    def test_format_from_config(self, fake_ytdlp, monkeypatch):
+        from video_download import cli
+
+        monkeypatch.setitem(cli._config, "format", "bv*[height<=1080]+ba/b")
+        result = fake_ytdlp.run(["download", "http://example.com/video"])
+        assert result.exitcode == 0
+        log = fake_ytdlp.read_log()[0]
+        idx = log.index("--format")
+        assert log[idx + 1] == "bv*[height<=1080]+ba/b"
+
+    def test_format_flag_overrides_config(self, fake_ytdlp, monkeypatch):
+        from video_download import cli
+
+        monkeypatch.setitem(cli._config, "format", "bv*[height<=1080]+ba/b")
+        result = fake_ytdlp.run(
+            ["download", "http://example.com/video",
+             "--format", "bv*[height<=720]+ba/b"])
+        assert result.exitcode == 0
+        log = fake_ytdlp.read_log()[0]
+        idx = log.index("--format")
+        assert log[idx + 1] == "bv*[height<=720]+ba/b"
+
+    def test_invalid_format_from_config(self, fake_ytdlp, monkeypatch):
+        from video_download import cli
+
+        monkeypatch.setitem(cli._config, "format", "best\n--exec evil")
+        result = fake_ytdlp.run(["download", "http://example.com/video"])
+        assert result.exitcode == 2
+        assert "Invalid --format value" in result.stderr
+
     def test_playlist_mode(self, fake_ytdlp):
         fake_ytdlp.run(
             ["download", "http://example.com/playlist",

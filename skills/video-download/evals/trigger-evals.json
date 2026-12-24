@@ -1,0 +1,122 @@
+[
+  {
+    "query": "帮我把这个 YouTube 视频下载到 ~/Downloads：https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+    "should_trigger": true,
+    "category": "positive"
+  },
+  {
+    "query": "下载这个 B 站视频，要 1080p 的：https://www.bilibili.com/video/BV1xx411c7mD",
+    "should_trigger": true,
+    "category": "positive"
+  },
+  {
+    "query": "把这个抖音视频存下来放到桌面",
+    "should_trigger": true,
+    "category": "positive"
+  },
+  {
+    "query": "先别下载，帮我查一下 https://www.youtube.com/watch?v=dQw4w9WgXcQ 有哪些清晰度和格式",
+    "should_trigger": true,
+    "category": "positive"
+  },
+  {
+    "query": "Extract the audio track from https://youtu.be/dQw4w9WgXcQ as an mp3 into ~/Music",
+    "should_trigger": true,
+    "category": "positive"
+  },
+  {
+    "query": "把这个 B 站链接的音频单独抽出来保存成 m4a",
+    "should_trigger": true,
+    "category": "positive"
+  },
+  {
+    "query": "Download items 1 to 3 and 5 from this YouTube playlist URL",
+    "should_trigger": true,
+    "category": "positive"
+  },
+  {
+    "query": "用视频 ID dQw4w9WgXcQ 帮我看看它的时长和标题",
+    "should_trigger": true,
+    "category": "positive"
+  },
+  {
+    "query": "yt-dlp 下载这个流媒体链接报 HTTP Error 403，帮我排查一下",
+    "should_trigger": true,
+    "category": "positive"
+  },
+  {
+    "query": "Save this online lecture video locally with English and Chinese subtitles",
+    "should_trigger": true,
+    "category": "positive"
+  },
+  {
+    "query": "把桌面上已有的 demo.mp4 提取出 mp3 音频",
+    "should_trigger": false,
+    "category": "near_neighbor_ffmpeg"
+  },
+  {
+    "query": "帮我把这个本地视频 meeting.mov 压缩到 720p 并控制体积",
+    "should_trigger": false,
+    "category": "near_neighbor_ffmpeg"
+  },
+  {
+    "query": "查一下本地 ~/Movies/recording.mkv 的编码、分辨率和时长",
+    "should_trigger": false,
+    "category": "near_neighbor_ffmpeg"
+  },
+  {
+    "query": "截取 ~/Desktop/clip.mp4 的前 10 秒做成 GIF 动图",
+    "should_trigger": false,
+    "category": "near_neighbor_ffmpeg"
+  },
+  {
+    "query": "把这篇知乎专栏 https://zhuanlan.zhihu.com/p/123456 原样存成 Markdown 放进知识库",
+    "should_trigger": false,
+    "category": "near_neighbor_url2md"
+  },
+  {
+    "query": "帮我归档这篇文章链接，微信公众号原文保真保存",
+    "should_trigger": false,
+    "category": "near_neighbor_url2md"
+  },
+  {
+    "query": "Clip this Reddit long post URL into my inbox as Markdown without summarizing",
+    "should_trigger": false,
+    "category": "near_neighbor_url2md"
+  },
+  {
+    "query": "把这个技术博客链接剪藏下来保存成 md 文件",
+    "should_trigger": false,
+    "category": "near_neighbor_url2md"
+  },
+  {
+    "query": "帮我下载这个 GitHub release 的 tar.gz 压缩包并解压",
+    "should_trigger": false,
+    "category": "negative"
+  },
+  {
+    "query": "Download this arXiv paper PDF to ~/Papers",
+    "should_trigger": false,
+    "category": "negative"
+  },
+  {
+    "query": "帮我用 Python 写一个支持断点续传的通用 HTTP 文件下载脚本",
+    "should_trigger": false,
+    "category": "negative"
+  },
+  {
+    "query": "H.264 和 H.265 编码有什么区别？为什么同样码率画质不同？",
+    "should_trigger": false,
+    "category": "negative"
+  },
+  {
+    "query": "把本地 subtitles.srt 里的中文字幕润色得更自然一些",
+    "should_trigger": false,
+    "category": "negative"
+  },
+  {
+    "query": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+    "should_trigger": false,
+    "category": "negative"
+  }
+]

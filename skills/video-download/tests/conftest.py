@@ -7,6 +7,10 @@ from typing import List, NamedTuple, Sequence
 
 import pytest
 
+_SKILL_ROOT = str(Path(__file__).resolve().parent.parent)
+if _SKILL_ROOT not in sys.path:
+    sys.path.insert(0, _SKILL_ROOT)
+
 from video_download import cli
 
 

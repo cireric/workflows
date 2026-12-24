@@ -179,9 +179,9 @@ def _build_download_cmd(args: argparse.Namespace, force_audio: bool
     if (err := _val_url(args.url)) is not None:
         return err, []
     outdir = _pick_outdir(getattr(args, "output_dir", ""))
-    if getattr(args, "format", None):
-        if any(c in args.format for c in "\r\n\x00"):
-            return _die("Invalid --format value"), []
+    fmt = getattr(args, "format", None) or str(_config.get("format", ""))
+    if fmt and any(c in fmt for c in "\r\n\x00"):
+        return _die("Invalid --format value"), []
     if getattr(args, "limit_rate", None) and not RATE_RE.match(args.limit_rate):
         return _die(f"Invalid --limit-rate {args.limit_rate!r} (use e.g. 500K, 4.2M, 1G)"), []
     if getattr(args, "proxy", None) and not args.proxy.startswith(PROXY_PREFIXES):
@@ -196,8 +196,8 @@ def _build_download_cmd(args: argparse.Namespace, force_audio: bool
         cmd.append("--no-playlist")
     if getattr(args, "playlist_items", None):
         cmd += ["--playlist-items", args.playlist_items]
-    if getattr(args, "format", None):
-        cmd += ["--format", args.format]
+    if fmt:
+        cmd += ["--format", fmt]
     if getattr(args, "limit_rate", None):
         cmd += ["--limit-rate", args.limit_rate]
     if getattr(args, "cookies_from_browser", None):
