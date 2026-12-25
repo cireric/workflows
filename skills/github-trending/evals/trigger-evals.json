@@ -1,0 +1,82 @@
+[
+  {
+    "query": "今天 GitHub trending 有什么值得看的项目？帮我采一下日报。",
+    "should_trigger": true
+  },
+  {
+    "query": "拉一下这周的 GitHub 热榜快照，出一份趋势周报。",
+    "should_trigger": true
+  },
+  {
+    "query": "看看开源圈最近一个月在流行什么，结合本地热榜档案出一份月报。",
+    "should_trigger": true
+  },
+  {
+    "query": "收集今天 GitHub 热点项目并存档，补一下之前失败没采到的日期。",
+    "should_trigger": true
+  },
+  {
+    "query": "在我以前归档的 GitHub trending 档案里搜一下有没有 Rust 终端工具。",
+    "should_trigger": true
+  },
+  {
+    "query": "最近 GitHub 上哪些项目在涨？帮我对比最近一周的热榜变化。",
+    "should_trigger": true
+  },
+  {
+    "query": "每天定时跑一次 GitHub trending 采集，失败就停下来把报告路径发给我。",
+    "should_trigger": true
+  },
+  {
+    "query": "Collect today's GitHub Trending snapshots and summarize notable new entries.",
+    "should_trigger": true
+  },
+  {
+    "query": "今天 GitHub trending 采集退出码 4 说页面零条目，帮我按规范处理 review 凭据。",
+    "should_trigger": true
+  },
+  {
+    "query": "GitHub 热榜周报里有哪些上个月没出现过的新主题在上升？",
+    "should_trigger": true
+  },
+  {
+    "query": "评估这个 GitHub 仓库 https://github.com/cli/cli 是否适合封装成 Agent Skill。",
+    "should_trigger": false
+  },
+  {
+    "query": "把 https://github.com/example/review-checklist 转换成一个工作流型候选 Skill。",
+    "should_trigger": false
+  },
+  {
+    "query": "检查我从 GitHub 生成的候选 Skill 相对上游 main 有没有需要同步的更新。",
+    "should_trigger": false
+  },
+  {
+    "query": "今天 Hacker News 有什么值得看的？帮我收一下。",
+    "should_trigger": false
+  },
+  {
+    "query": "我一周没看 HN 了，帮我补一补档案。",
+    "should_trigger": false
+  },
+  {
+    "query": "把这个 GitHub 仓库 git clone 到本地 ~/Project/demo 目录。",
+    "should_trigger": false
+  },
+  {
+    "query": "GitHub Actions CI 在 pytest 步骤挂了，帮我排查报错日志。",
+    "should_trigger": false
+  },
+  {
+    "query": "帮我 review 这个 GitHub PR diff，看看有没有并发 bug。",
+    "should_trigger": false
+  },
+  {
+    "query": "把这个网页链接保存成 Markdown 归档到我的知识库 inbox。",
+    "should_trigger": false
+  },
+  {
+    "query": "GitHub GraphQL API 的 rate limit 计算规则是什么？简要解释一下。",
+    "should_trigger": false
+  }
+]

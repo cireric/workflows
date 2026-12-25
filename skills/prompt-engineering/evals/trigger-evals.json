@@ -24,7 +24,7 @@
     "should_trigger": true
   },
   {
-    "query": "这份新写的 SKILL.md 里全是“不要做 X / 严禁 Y”的负向禁令，而且把某个特定项目的路径硬编码进通用规则了，帮我重构。",
+    "query": "我们团队的 CLAUDE.md 已经膨胀到 400 行，把大量历史工单禁令和目录树都塞进了常驻上下文，帮我按信息层级瘦身并拆出按需文档指针。",
     "should_trigger": true
   },
   {
@@ -38,6 +38,10 @@
   {
     "query": "这份评测脚本用的 judge prompt 总是形式化打满分，帮我诊断一下它的完成判据和可观测字段哪里写虚了。",
     "should_trigger": true
+  },
+  {
+    "query": "这份新写的 SKILL.md 里全是“不要做 X / 严禁 Y”的负向禁令，而且把某个特定项目的路径硬编码进通用规则了，帮我重构。",
+    "should_trigger": false
   },
   {
     "query": "帮我评估一下这个 GitHub 仓库适不适合封装成一个 Agent Skill，如果适合再帮我转换。",

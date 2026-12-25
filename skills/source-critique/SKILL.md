@@ -1,16 +1,11 @@
 ---
 name: source-critique
-description: >
-  Evaluate the credibility, independence, evidence strength, and transferability
-  of external or third-party sources and claims (来源批判、信息源可信度评估、利益冲突识别、
-  数据溯源与引用链核查、伪独立验证、证据强度与前提可迁移性审查). Use when vetting web articles,
-  vendor reports or benchmarks, product reviews, academic preprints, or
-  community/social posts; tracing cited statistics to primary origins; or
-  checking sponsorship bias, citation laundering, silent version drift, and
-  cross-market premise mismatch. Skip for buy/migrate/adopt decisions, internal
-  offline experiments or heuristic tuning, first-party repo code/test
-  verification, neutral summaries without credibility judgment, and
-  straightforward official API/docs lookup where authority is settled.
+description: >-
+  Vet external sources and claims for credibility, bias, provenance, evidence
+  strength, and transferability
+  (来源批判、可信度与评分评估、利益冲突/种草、数据溯源与洗稿核查、版本过时、前提可迁移性) across articles, vendor
+  benchmarks, preprints, and reviews. Skip buy/migrate decisions, internal
+  experiments, code checks, neutral summaries, and official docs lookup.
 ---
 
 # Source Critique

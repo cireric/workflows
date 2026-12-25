@@ -1,7 +1,7 @@
 # Agent Prompt & Instruction-Doc Patterns
 
 Consult this file only when designing or auditing multi-step agents,
-long-session decay-prone models, `SKILL.md` skills, or `AGENTS.md` files.
+long-session decay-prone models, or `AGENTS.md` / `CLAUDE.md` files.
 
 ## 1. Hybrid architecture matched to model reliability
 - **Strong low-decay models:** rely on a thin principle layer (clear goal,
@@ -40,17 +40,15 @@ hard invariants inside long narrative paragraphs.
   agent to rush an earlier verification step, split them across a real context
   boundary (separate turn or subagent) rather than merely bolding "do not skip."
 
-## 4. Context load & progressive disclosure (`SKILL.md` / `AGENTS.md`)
+## 4. Context load & progressive disclosure (`AGENTS.md` & long-running system prompts)
 Always-loaded material spends attention on **every** turn whether or not it
 applies:
-- **Context pointers:** front-load the leading trigger concept, list one crisp
-  trigger per distinct branch, and cut identity already stated in the body.
-  Include `Skip for` exclusions whenever neighboring tools or skills overlap.
-- **Information ladder:**
-  1. Ordered steps and universal invariants live inline in the main file.
-  2. Flat rules consulted on most runs live inline as peer sections.
-  3. Branch-only checklists, examples, and domain tables move into
-     `references/` behind an explicit condition ("Read at most one, only when...").
+- **Universal invariants inline:** keep only cross-task rules, safety
+  boundaries, and checkable completion bars in the always-loaded file; cut
+  identity statements or habits the model already follows by default.
+- **Explicit pointers for branch detail:** move task-specific or domain
+  playbooks, checklists, and long examples into linked docs behind crisp load
+  conditions (e.g., *"Read `docs/db-migrations.md` only when altering schemas"*).
 - **Single source of truth:** keep operational detail in one file; elsewhere,
   write a one-line intent summary pointing to it. Do not duplicate environment
   facts already easy to inspect (`package.json`, directory tree, `--help`).

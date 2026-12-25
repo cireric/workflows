@@ -1,13 +1,11 @@
 ---
 name: prompt-engineering
-description: >
-  Design, rewrite, audit, and slim prompts for LLM executors (提示词工程、系统提示词设计、
-  Agent/Skill/子代理指令编写、提示词审查与瘦身、消除补丁式禁令、上下文边界与护栏分层). Use when
-  authoring or refining one-shot API/extraction templates, subagent briefs,
-  multi-step agent system prompts, or SKILL.md/AGENTS.md instruction documents.
-  Skip for human-facing prose (emails, PRDs, docs, marketing copy), evaluating
-  or packaging a GitHub repository into a skill, general software code review
-  or refactoring, and trivial one-off chat questions.
+description: >-
+  Design, rewrite, audit, or slim LLM prompts (提示词设计、审查与瘦身、系统提示词、子代理
+  brief、AGENTS.md/CLAUDE.md、评测裁判 prompt、消补丁与护栏分层) for API/extraction templates,
+  subagents, multi-step agents, or project instructions. Skip creating, editing,
+  reviewing, or packaging Agent Skills (SKILL.md), human prose, code review, and
+  casual chat.
 ---
 
 # Prompt Engineering
@@ -48,7 +46,7 @@ prohibitions that drag the forbidden pattern into focus; pair any necessary
 hard prohibition with what to do instead.
 
 Keep the two layers distinct:
-- **Reusable rule layer** (system prompts, skills, general instructions): strip
+- **Reusable rule layer** (system prompts, project instructions, general rules): strip
   project, ticket, and case names; a rule must remain valid and clear in a
   different domain.
 - **Task context layer** (subagent briefs, API prompts, repo constraints): keep
@@ -106,5 +104,5 @@ specific situation applies:
 
 - Diagnosing noisy, contradictory, bloated, or context-blind prompts ->
   [Prompt anti-patterns](references/prompt-anti-patterns.md)
-- Designing or auditing multi-step agents, decay-prone models, `SKILL.md`, or
-  `AGENTS.md` -> [Agent prompt patterns](references/agent-prompt-patterns.md)
+- Designing or auditing multi-step agents, decay-prone models, `AGENTS.md`, or
+  `CLAUDE.md` -> [Agent prompt patterns](references/agent-prompt-patterns.md)

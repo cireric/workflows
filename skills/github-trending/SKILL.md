@@ -1,6 +1,10 @@
 ---
 name: github-trending
-description: Use when the user wants to collect GitHub trending projects, keep a running archive of what GitHub's front page promotes, or understand where open source is moving over weeks and months — e.g. "今天 GitHub trending 有什么", "GitHub 热榜", "收集 GitHub 热点项目", "最近 GitHub 上什么火", "哪些项目在涨", "GitHub 趋势周报". Trigger even when the user only asks "看看开源圈最近在流行什么", wants a weekly/monthly digest, searches an existing archive, or when a scheduled task runs the daily collection.
+description: >-
+  Collect, archive, search, and digest GitHub Trending snapshots for
+  daily/weekly/monthly open-source trends (GitHub 热榜/趋势采集、开源圈流行项目、周报/月报、定时采集、检索历史热榜档案).
+  Skip evaluating or packaging a GitHub repository into a skill,
+  debugging/cloning a specific repo, and Hacker News or web digests.
 ---
 
 # GitHub Trending
@@ -40,7 +44,7 @@ node "<skill base directory>/scripts/analyze.mjs" --data <data-dir> --format mon
 
 **解读**：日报四段——今天值得看的、反常、你可能错过、不建议追，每段带信号与理由标签。挑出真正值得追的一条说清为什么，不要复述四段。
 
-**检索**：`query.mjs`，参数见 `references/USAGE.md`。
+**检索**：`query.mjs`，参数见 [references/USAGE.md](references/USAGE.md)。
 
 ## 判断规则
 
@@ -74,6 +78,6 @@ node "<skill base directory>/scripts/analyze.mjs" --data <data-dir> --format mon
 
 ## 参考
 
-- `references/USAGE.md` — 全部参数、字段表、常见问题
+- [references/USAGE.md](references/USAGE.md) — 全部参数、字段表、常见问题
 - `evals/evals.json` — 4 条行为用例（日报、周报、档案检索、页面零条目）。改判断规则或退出码语义后必须重跑
 - `scripts/tests/all.mjs` — 71 条测试（日报 golden、采集编排与退出码、项目地图去重、自然周/月窗口、`--json` 不落盘）；改 parser、词表或模板必须跑

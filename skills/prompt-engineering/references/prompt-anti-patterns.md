@@ -51,7 +51,7 @@ under-specified prompt. Each pattern pairs a common failure with its minimal fix
   Checkable criteria turn "done" into an observable state.
 
 ## 6. Confusing reusable rules with task context
-- **Rule-layer leak:** A reusable skill says *"Always check `billing/stripe.py`
+- **Rule-layer leak:** A reusable system prompt says *"Always check `billing/stripe.py`
   for `LEGACY_FEE`."* (Breaks outside that repo—strip the project anchor.)
 - **Over-abstracted task brief:** A subagent brief says *"Follow standard
   testing hygiene in the target area."* (Too vague—keep exact paths, schema,

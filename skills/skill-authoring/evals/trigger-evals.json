@@ -1,0 +1,82 @@
+[
+  {
+    "query": "这份新写的 SKILL.md 里全是“不要做 X / 严禁 Y”的负向禁令，而且把某个特定项目的路径硬编码进通用规则了，帮我重构。",
+    "should_trigger": true
+  },
+  {
+    "query": "把刚才我们排查部署失败的流程提炼成一个可复用的 Agent Skill。",
+    "should_trigger": true
+  },
+  {
+    "query": "帮我评审这个技能的触发范围，为什么普通列表回答老是误触发它？",
+    "should_trigger": true
+  },
+  {
+    "query": "这两个自定义技能的 description 经常撞车抢请求，帮我诊断边界并改写各自职责和触发词。",
+    "should_trigger": true
+  },
+  {
+    "query": "只读评审一下这份新写的技能草稿：它强制依赖另一个已安装技能，还默认把摘要发到 PR 评论里。",
+    "should_trigger": true
+  },
+  {
+    "query": "我有一个 600 行的 SKILL.md 太臃肿了，帮我瘦身并把分支细节拆到 references/ 目录按需加载。",
+    "should_trigger": true
+  },
+  {
+    "query": "我把一个写代码的技能砍掉了一半篇幅，帮我设计对照评测来证明它既不伤正确率又降低了过度抽象。",
+    "should_trigger": true
+  },
+  {
+    "query": "Design a portable Agent Skill from scratch for API change impact analysis; keep it standalone and composable without writing files yet.",
+    "should_trigger": true
+  },
+  {
+    "query": "Review this SKILL.md for portability assumptions, missing trigger boundaries, and dead reference links.",
+    "should_trigger": true
+  },
+  {
+    "query": "我每次都要输入同一条固定的只读命令 git status --short，值得创建一个新的技能吗？",
+    "should_trigger": true
+  },
+  {
+    "query": "帮我审查一下我们项目里的 AGENTS.md，是不是太长、有重复规则或无效废话，哪些应该拆成按需指针？",
+    "should_trigger": false
+  },
+  {
+    "query": "帮我重写这份客服退款 Agent 的系统提示词，消除最近叠加的 6 个事故补丁和自相矛盾的规则。",
+    "should_trigger": false
+  },
+  {
+    "query": "帮我给一个无状态发票 JSON 抽取 API 编写提示词模板，明确缺失字段、空输入和非法文本的边界约定。",
+    "should_trigger": false
+  },
+  {
+    "query": "帮我评估一下这个 GitHub 仓库 https://github.com/BurntSushi/ripgrep 适不适合封装成一个 Agent Skill。",
+    "should_trigger": false
+  },
+  {
+    "query": "把 https://github.com/example/review-checklist 封装成候选 Skill，并核查来源 SHA 和开源许可证。",
+    "should_trigger": false
+  },
+  {
+    "query": "用现有的画图技能帮我生成一张架构流程图。",
+    "should_trigger": false
+  },
+  {
+    "query": "列出当前环境里所有已安装的技能，并按目录统计各自数量。",
+    "should_trigger": false
+  },
+  {
+    "query": "帮我把社区里的某个现成技能安装到全局配置目录。",
+    "should_trigger": false
+  },
+  {
+    "query": "帮我审查一下这个 git diff，看看里面新加的 FormatRegistry 抽象是不是过度设计。",
+    "should_trigger": false
+  },
+  {
+    "query": "Python 里 dataclass(frozen=True) 和 NamedTuple 有什么区别？简短解释一下就行。",
+    "should_trigger": false
+  }
+]

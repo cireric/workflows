@@ -1,10 +1,11 @@
 ---
 name: skill-authoring
-description: >
-  Create, improve, or review an individual Agent Skill (创建、改进或评审技能).
-  Use to turn a conversation or workflow into a skill, diagnose missed or
-  excessive triggers, or assess portability and composition. Skip ordinary
-  skill use, installation, catalog audits, and standalone prompt editing.
+description: >-
+  Create, improve, slim, or review an individual Agent Skill / SKILL.md
+  (创建、改进、评审或瘦身技能与 SKILL.md). Use to turn a workflow into a skill, diagnose
+  triggers, or assess portability and composition. Skip using or installing
+  skills, catalog audits, repo-to-skill conversion, and non-skill prompts or
+  AGENTS.md.
 ---
 
 # Skill authoring

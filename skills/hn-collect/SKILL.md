@@ -1,6 +1,10 @@
 ---
 name: hn-collect
-description: 'Use when the user wants to collect, archive, or catch up on Hacker News, or maintain and search a running HN knowledge base — e.g. "HN 今天有什么值得看的" "收集 HN 热帖" "HN 归档" "catch me up on Hacker News" "我收过的 HN 里有没有 X" "HN 档案清一下". Trigger for whole-site catch-up — after days away, early stories that never reached the front page, tag/time/score lookups in an existing archive, and pruning an archive that grew too large. Also use when the user asks how this HN collection works or what one of its flags means. Not for a one-off summary of a single link, or for searching the live web.'
+description: >-
+  Collect, archive, catch up on, search, or prune a running Hacker News archive
+  (收集/归档 HN 热帖、多日补看、按标签/时间/分数查已收 HN 档案、清理冷档、定时收集、查采集参数). Covers whole-site
+  catch-up beyond the front page. Skip live front-page peeks, single-link
+  summaries/translations, live web search, and general HN Q&A.
 ---
 
 # HN 热帖收集
@@ -104,5 +108,5 @@ node "<skill base directory>/scripts/curate.mjs" --out <out> [--apply] [--no-ren
 
 ## 参考
 
-- `references/USAGE.md` —— 全部参数、字段表、故障处理。用户问「这个技能怎么用 / 参数是什么意思」时读它并据此回答，不要凭记忆复述。
+- [references/USAGE.md](references/USAGE.md) —— 全部参数、字段表、故障处理。用户问「这个技能怎么用 / 参数是什么意思」时读它并据此回答，不要凭记忆复述。
 - `scripts/tests/` —— 零外部依赖、不联网；改评分、选择、解析或渲染逻辑必须重跑。

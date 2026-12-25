@@ -1,11 +1,11 @@
 # prompt-engineering｜提示词设计与审查
 
-`prompt-engineering` 是一个独立、跨 harness 通用的**提示词工程与指令文档审查**技能。它面向 LLM 执行者设计、改写、审计与瘦身单轮 API/抽取模板、子代理委派 prompt、长程 Agent 系统提示词以及 `SKILL.md` / `AGENTS.md` 指令文档。
+`prompt-engineering` 是一个独立、跨 harness 通用的**提示词工程与指令文档审查**技能。它面向 LLM 执行者设计、改写、审计与瘦身单轮 API/抽取模板、子代理委派 prompt、长程 Agent 系统提示词以及 `AGENTS.md` / `CLAUDE.md` 指令文档。
 
 ## 设计取舍
 
 - **去耦合为独立通用技能**：移除了早期对 `agents/researcher.md` 系统提示词（`ABSTRACTION FIRST` 与“与系统提示词的接口”冲突裁决表）的硬依赖，脱离特定 Agent 即可自包含运行。
-- **全场景双模式（1A）**：同时覆盖**编写/改写**（Author / Rewrite）与**审查/诊断/瘦身**（Audit / Diagnose），明确排除面向人类读者的文案写作（邮件、PRD、宣传稿）与 GitHub 仓库封装（`github-to-skill`）。
+- **全场景双模式（1A）**：同时覆盖**编写/改写**（Author / Rewrite）与**审查/诊断/瘦身**（Audit / Diagnose），明确排除 Agent Skill 编写/评审（`skill-authoring`）、面向人类读者的文案写作（邮件、PRD、宣传稿）与 GitHub 仓库封装（`github-to-skill`）。
 - **解开“抽象化 vs 上下文具体性”的张力**：清晰区分**可复用规则层**（移除项目/案例名后仍成立）与**任务上下文层**（路径、Schema、命令、边界示例必须具体无歧义），避免机械去具体化导致子代理盲飞。
 - **吸收仓库沉淀并保持泛型（2R1）**：将本仓多份提示词设计经验（正向表述、单一事实源、可逆性护栏分布、防长会话衰减、渐进披露）完全去项目名后沉淀到按需参考文件 `references/agent-prompt-patterns.md` 与 `references/prompt-anti-patterns.md`，单次最多读一个。
 - **反过度设计校准**：明确“删减冗余或保持精简是合法结论”，抵制给短小干净的 API prompt 强加角色扮演、空洞 CoT 和十条 `NEVER` 禁令。
@@ -22,7 +22,8 @@
 
 | 场景 | 使用技能 |
 | --- | --- |
-| 编写、改写、审查或瘦身 API prompt、子代理委派 prompt、Agent 系统提示词、`SKILL.md` / `AGENTS.md` | `prompt-engineering` |
+| 编写、改写、审查或瘦身 API prompt、子代理委派 prompt、Agent 系统提示词、评测裁判 prompt、`AGENTS.md` / `CLAUDE.md` | `prompt-engineering` |
+| 创建、改进、评审、瘦身或诊断单个 Agent Skill（含 `SKILL.md` 触发、目录分层与可移植性） | `skill-authoring` |
 | 评估或把某个 GitHub 仓库转换为 Agent Skill | `github-to-skill` |
 | 程序代码、接口设计、抽象过度/重复校验与 diff 简化 | `coding-taste` |
 | 算法/数据结构设计，或内部离线规则调优与消融实验 | `algorithm-design` |
@@ -56,10 +57,10 @@ prompt-engineering/
 ├── README.md                            # 使用说明、设计取舍与适用边界
 ├── references/
 │   ├── prompt-anti-patterns.md          # 高频提示词反模式 Before/After 对照
-│   └── agent-prompt-patterns.md         # 复杂 Agent / 衰减模型 / SKILL.md / AGENTS.md 通用模式
+│   └── agent-prompt-patterns.md         # 复杂 Agent / 衰减模型 / AGENTS.md / CLAUDE.md 通用模式
 └── evals/
     ├── evals.json                       # 4 组带多文件 fixture 的对抗性评测集
-    ├── trigger-evals.json               # 20 条触发/防误触测试集（10 正 10 负）
+    ├── trigger-evals.json               # 21 条触发/防误触测试集（10 正 11 负）
     └── fixtures/                        # 补丁膨胀冲突、子代理上下文盲区、可逆性护栏错配、干净短 prompt 校准
 ```
 

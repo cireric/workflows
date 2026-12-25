@@ -1,7 +1,7 @@
 # evals
 
 - `evals.json` — 行为用例（6 条），配合 `skill-creator` 的 with/without 基准使用。
-- `trigger-queries.json` — 触发率用例（20 条，10 条应触发 / 10 条不应触发）。
+- `trigger-evals.json` — 触发率用例（20 条，10 条应触发 / 10 条不应触发）。
 
 ## 触发率评测
 
@@ -9,7 +9,7 @@
 
 ```bash
 node scripts/trigger-eval.mjs \
-  --queries evals/trigger-queries.json \
+  --queries evals/trigger-evals.json \
   --judgments <judgments.json>
 ```
 

@@ -1,15 +1,11 @@
 ---
 name: algorithm-design
-description: >
-  Methodology for algorithm and data-structure design under real constraints and
-  for rigorous offline experiments, baselines, and heuristic tuning (算法设计、数据结构选型、
-  复杂度与最坏情况分析、基准测试与对照实验、规则/阈值调优、误分类归因). Use when choosing or
-  designing algorithms/data structures under scale, latency, or memory limits,
-  inspecting real data before building rules, designing verification experiments
-  or benchmarks, or iterating on scoring, ranking, matching, dedup, or anomaly
-  heuristics. Skip for module decomposition, interfaces, or abstraction
-  refactoring, vendor/stack adoption decisions, obvious local bug fixes, and
-  straightforward stdlib use.
+description: >-
+  Design algorithms/data structures under scale, latency, or memory limits and
+  run offline benchmarks or heuristic tuning
+  (算法与数据结构设计、最坏情况与不变量、离线基准/对照实验、规则阈值调优、消融与误分类归因) for scoring, ranking,
+  matching, dedup, or anomaly rules. Skip abstraction refactoring, vendor
+  decisions, bug fixes, textbook trivia, and stdlib use.
 ---
 
 # Algorithm Design
