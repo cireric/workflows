@@ -7,24 +7,9 @@
  * and a completed item may not be renamed, downgraded, or removed.
  */
 
-export const AUDIT_CODES = Object.freeze({
-  H1: 'H1_NEWLY_COMPLETED',
-  H2: 'H2_COMPLETED_FROM_PENDING',
-  H3: 'H3_IN_PROGRESS_LIMIT',
-  H4: 'H4_COMPLETED_IMMUTABLE',
-  H5: 'H5_FIRST_WRITE_COMPLETED',
-  STRUCTURE: 'STRUCTURE_ERROR',
-})
+import { AUDIT_CODES, AUDIT_PRIORITY } from './rules.js'
 
-/** Primary-code priority when one write breaks several rules. */
-export const AUDIT_PRIORITY = Object.freeze([
-  AUDIT_CODES.H5,
-  AUDIT_CODES.H1,
-  AUDIT_CODES.H2,
-  AUDIT_CODES.H3,
-  AUDIT_CODES.H4,
-  AUDIT_CODES.STRUCTURE,
-])
+export { AUDIT_CODES, AUDIT_PRIORITY }
 
 const STATUSES = new Set(['pending', 'in_progress', 'completed'])
 

@@ -1,21 +1,21 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as plugin from '../index.js'
-import { PARALLEL_DESCRIPTION, contextWith, inboxSpliced, mount, todo } from './session-state-ledger.host.mjs'
+import { contextWith, inboxSpliced, mount, todo } from './session-state-ledger.host.mjs'
 
 const emptyState = () => ({
   todos: [],
   stepsSinceWrite: 0,
-  lastWriteAudit: null,
   guardFired: false,
   writeSeq: 0,
 })
 
-test('todo ledger is per session and carries todos, stepsSinceWrite, lastWriteAudit, guardFired and writeSeq', async () => {
+test('todo ledger is per session and carries only todos, stepsSinceWrite, guardFired and writeSeq', async () => {
   const h = await mount()
   const a = {}
   const b = {}
   assert.deepEqual(h.stateOf(a), emptyState())
+  assert.deepEqual(Object.keys(h.stateOf(a)).sort(), ['guardFired', 'stepsSinceWrite', 'todos', 'writeSeq'])
 
   assert.equal((await h.attempt(a, [todo('a1', 'in_progress'), todo('a2', 'pending')])).decision.kind, 'allow')
   assert.equal((await h.attempt(b, [todo('b1', 'in_progress')])).decision.kind, 'allow')
@@ -25,7 +25,7 @@ test('todo ledger is per session and carries todos, stepsSinceWrite, lastWriteAu
   assert.equal(h.stateOf(a).writeSeq, 1)
   assert.equal(h.stateOf(b).writeSeq, 1)
   assert.equal(h.stateOf(a).guardFired, false)
-  assert.notEqual(h.stateOf(a).lastWriteAudit, null)
+  assert.equal('lastWriteAudit' in h.stateOf(a), false)
 
   for (let index = 0; index < 10; index++) h.drive(a, { type: 'step/start', data: {} })
   assert.equal(h.stateOf(a).stepsSinceWrite, 10)
@@ -58,7 +58,6 @@ test('turn/start resets the whole ledger for its session only; the next first wr
   assert.equal(h.stateOf(a).guardFired, true)
   assert.equal(h.stateOf(a).writeSeq, 2)
   assert.equal(h.stateOf(a).stepsSinceWrite, 0)
-  assert.notEqual(h.stateOf(a).lastWriteAudit, null)
 
   const denied = await h.attempt(a, [todo('a1', 'completed'), todo('a2', 'completed'), todo('a3', 'completed')])
   assert.equal(denied.decision.kind, 'deny')
@@ -72,7 +71,6 @@ test('turn/start resets the whole ledger for its session only; the next first wr
   const first = await h.attempt(a, [todo('fresh', 'completed')])
   assert.equal(first.decision.kind, 'deny')
   assert.ok(first.decision.reason.includes(plugin.AUDIT_CODES.H5))
-  assert.equal(h.stateOf(a).lastWriteAudit, null)
   assert.equal(h.stateOf(a).writeSeq, 0)
   assert.equal(h.stateOf(a).stepsSinceWrite, 0)
   assert.equal(h.stateOf(a).guardFired, false)
@@ -91,29 +89,16 @@ test('accepted writes bump writeSeq and reset stepsSinceWrite; denied writes lea
   assert.deepEqual(allowed.decision, { kind: 'allow' })
   assert.equal(h.stateOf(session).writeSeq, 2)
   assert.equal(h.stateOf(session).stepsSinceWrite, 0)
-  assert.deepEqual(h.stateOf(session).lastWriteAudit, {
-    newlyCompleted: 1,
-    completedFromPending: 0,
-    singleActiveViolations: [],
-    parallelSafeViolations: [],
-  })
 
   const noop = await h.attempt(session, [todo('a1', 'completed'), todo('a2', 'in_progress')])
   assert.deepEqual(noop.decision, { kind: 'allow' })
   assert.equal(h.stateOf(session).writeSeq, 3)
   assert.equal(h.stateOf(session).stepsSinceWrite, 0)
   assert.equal(noop.nextCalls, 1)
-  assert.deepEqual(h.stateOf(session).lastWriteAudit, {
-    newlyCompleted: 0,
-    completedFromPending: 0,
-    singleActiveViolations: [],
-    parallelSafeViolations: [],
-  })
 
   for (let index = 0; index < 4; index++) h.drive(session, { type: 'step/start', data: {} })
   const before = JSON.stringify(h.stateOf(session))
   const beforeRef = h.stateOf(session)
-  const beforeAudit = h.stateOf(session).lastWriteAudit
   const denied = await h.attempt(session, [todo('a1', 'completed'), todo('a2', 'in_progress'), todo('a3', 'completed')])
   assert.equal(denied.decision.kind, 'deny')
   assert.equal(denied.nextCalls, 0)
@@ -121,69 +106,41 @@ test('accepted writes bump writeSeq and reset stepsSinceWrite; denied writes lea
   assert.equal(h.stateOf(session), beforeRef)
   assert.equal(h.stateOf(session).writeSeq, 3)
   assert.equal(h.stateOf(session).stepsSinceWrite, 4)
-  assert.equal(h.stateOf(session).lastWriteAudit, beforeAudit)
 
   h.drive(session, { type: 'step/start', data: {} })
   assert.equal(h.stateOf(session).stepsSinceWrite, 5)
 })
 
-test('lastWriteAudit keeps separate single-active and parallel-safe violation views', async () => {
-  const h = await mount({ parallelPolicy: 'parallel-safe' }, { description: PARALLEL_DESCRIPTION })
-  const session = {}
-  await h.attempt(session, [todo('a', 'in_progress'), todo('b', 'in_progress')], { description: PARALLEL_DESCRIPTION })
-  const first = h.stateOf(session).lastWriteAudit
-  assert.equal(first.singleActiveViolations.some(entry => entry.code === plugin.AUDIT_CODES.H3), true)
-  assert.deepEqual(first.parallelSafeViolations, [])
-
-  await h.attempt(session, [todo('a', 'completed'), todo('b', 'completed')], { description: PARALLEL_DESCRIPTION })
-  const second = h.stateOf(session).lastWriteAudit
-  assert.equal(second.newlyCompleted, 2)
-  assert.equal(second.singleActiveViolations.some(entry => entry.code === plugin.AUDIT_CODES.H1), true)
-  assert.deepEqual(second.parallelSafeViolations, [])
-})
-
-test('stateVersion is 4 and invalid or old persisted state reads back as the empty state without throwing', async () => {
+test('stateVersion is 5 and invalid same-version persisted state logs deduplicated D-STATE warning and throws', async () => {
   const h = await mount()
-  assert.equal(h.definition.stateVersion, 4)
+  assert.equal(h.definition.stateVersion, 5)
 
   const good = {
     todos: [todo('a', 'pending')],
     stepsSinceWrite: 2,
-    lastWriteAudit: {
-      newlyCompleted: 1,
-      completedFromPending: 0,
-      singleActiveViolations: [{ code: plugin.AUDIT_CODES.H1, count: 2, contents: ['a', 'b'] }],
-      parallelSafeViolations: [],
-    },
     guardFired: true,
     writeSeq: 5,
   }
   assert.deepEqual(h.definition.stateSchema.parse(good), good)
 
   const badStates = [
-    { todos: [todo('a', 'pending')], stepsSinceWrite: 2, lastWriteAudit: null },
+    { todos: [todo('a', 'pending')], stepsSinceWrite: 2 },
     { ...emptyState(), todos: 'not-an-array' },
     { ...emptyState(), todos: [{ content: 42, status: 'pending' }] },
     { ...emptyState(), todos: [{ content: 'a', status: 'blocked' }] },
-    { ...emptyState(), lastWriteAudit: { newlyCompleted: 1, completedFromPending: 0, singleActiveViolations: [], parallelSafeViolations: [null] } },
-    { ...emptyState(), lastWriteAudit: { newlyCompleted: 1, completedFromPending: 0, singleActiveViolations: [] } },
-    { ...emptyState(), lastWriteAudit: 'nope' },
     null,
     undefined,
     7,
   ]
   for (const bad of badStates) {
-    const before = h.warnings.length
-    const parsed = h.definition.stateSchema.parse(bad)
-    assert.deepEqual(parsed, emptyState())
-    assert.ok(h.warnings.length > before, `logged invalid state ${JSON.stringify(bad)}`)
+    assert.throws(() => h.definition.stateSchema.parse(bad), /invalid todo state/)
   }
 
-  // The empty fallback continues the machine: a normal write is accepted.
-  const session = {}
-  h.drive(session, { type: 'todo/write', data: { todos: [todo('fresh', 'pending')] } })
-  assert.equal(h.stateOf(session).writeSeq, 1)
-  assert.deepEqual(h.stateOf(session).todos, [todo('fresh', 'pending')])
+  // Same reason is deduplicated per plugin instance.
+  const warningsAfterFirstPass = h.warnings.filter(w => w.includes('state must be an object')).length
+  assert.equal(warningsAfterFirstPass, 1)
+  assert.throws(() => h.definition.stateSchema.parse(null), /invalid todo state/)
+  assert.equal(h.warnings.filter(w => w.includes('state must be an object')).length, 1)
 })
 
 test('guardFired is session-keyed ledger state and resets on turn/start', async () => {

@@ -1,43 +1,38 @@
 # dsh-todo-context — PLAN
 
-> 更新：2026-12-20（契约与识别增强） · 当前版本：v0.4.0（web profile，link 到本目录）
-> 定位：宿主 To-dos 的补全与增强；尽量不改变宿主行为，破坏性语义默认不做。
+> 更新：2026-12-25（v0.5.0 规范收敛与真实路径加固） · 当前版本：v0.5.0（web profile，link 到本目录）
+> 定位：宿主 To-dos 的补全与增强；默认非侵入，唯一规范源为 [REQUIREMENTS.md](REQUIREMENTS.md)。
 
 ## 当前状态
 
-- **不覆盖宿主策略**：`cordis.patch.yml` 只保留插件自身 `insert` 行与配置；Standard / PTC / Cordis / OPS(PTC) 的 `allowParallelInProgress` 保持宿主默认 true，Minimal 无 `tool-todo`。已删除 Standard preset 覆盖与 `check-standard-preset-drift.mjs`。
-- **部署配置**：`staleAfterSteps: 10`、`parallelPolicy: parallel-safe`、`audit: false`、`guard: false`。代码 schema 默认也改为 `parallelPolicy: parallel-safe`；`auto` 保留为旧安装的退避模式并给出一次提示。
-- **策略判定**：规范化当前 step 的 `todo_write` description，只接受宿主明确 active-status 子句；单活跃、并行、冲突或未知分别解析，未知退避并记录一次诊断。`parallel-safe` 下，并行 description 启用并行短契约 + 中性 stale，单活跃 description 走单活跃契约/stale。`auto` 保持旧退避但提示升级；`single-active` 强制；`off` 仅保留 `todo:current`。
-- **非侵入默认**：只注入 contract / todo:current / stale 提示与上下文；`tools/pre-execute` 硬门与 `agent/turn-stopping` 守卫改由通用 `audit` / `guard` 显式 opt-in，默认 false，任何模式都不默认拒绝写入或 steer。
-- **状态**：`lastWriteAudit` 记录策略中立的转换计数与 `singleActiveViolations` / `parallelSafeViolations` 双视图；`stateVersion` 4；无新事件类型；不修改宿主 tool schema/description。
-- **测试**：`node --test tests/*.test.mjs` 覆盖 auto/parallel-safe/single-active/off、默认关闭 gate/guard、并行审计 opt-in、诊断、静态 preset 矩阵，以及真实 DSH AgentLoop + 真实 `todo_write` 的并行/单活跃/Minimal/audit 集成；共 95 项通过（4 项真实集成在缺少已构建 DSH 环境时 skip）。
-
-## 本轮完成（2026-12-20 契约与识别增强）
-
-1. 并行契约明确 `in_progress` 仅用于正在执行或验证的任务，并强调验证通过后在下一次 `todo_write` 及时关闭；新增真正的并行示例。
-2. 策略判定改为宿主子句规范化分类（parallel / single-active / unknown），unknown 退避并记录一次诊断；默认 `parallelPolicy` 改为 `parallel-safe`，`auto` 遇并行描述时提示升级。
-3. `lastWriteAudit` 同时记录 `singleActiveViolations` 与 `parallelSafeViolations`，消除合法并行写入被单活跃基线误记为违规的问题；`stateVersion` 升至 4。
-4. 新增真实 DSH AgentLoop + 真实 `dsh-tool-todo` 集成测试（并行/单活跃/Minimal/audit gate），缺失已构建宿主时自动 skip。
+- **单一规则源**：新增 `rules.js`，按 `REQUIREMENTS.md` 附录 A 统一派生 `AUDIT_CODES`、`AUDIT_PRIORITY`、`TODO_DENY_TEXT`、单活跃/并行安全契约文案与完整入参示例 `{"todos":[...]}`；`audit.js`、`deny-reason.js` 与 `index.js` 共享同一来源。
+- **不覆盖宿主策略**：`cordis.patch.yml` 只保留插件自身 `insert` 行与配置；Standard / PTC / Cordis / OPS(PTC) 的 `allowParallelInProgress` 保持宿主默认 `true`，Minimal 无 `tool-todo`。
+- **部署与 schema 默认配置**：`staleAfterSteps: 10`、`parallelPolicy: parallel-safe`、`audit: false`、`guard: false`。已移除 `parallelPolicy: auto` 与 `maxStaleReminders`；`Config(raw)`、`Config['~standard'].validate(raw)` 与 `apply()` 均拒绝未知/拼错键与已移除配置并给出迁移错误。
+- **刷新路径与宿主开关**：`todo:current` 移除 `required: true`（遵循宿主 `includeRuntimeContext`）；宿主 `refreshContext` 缺 `toolSet` 时回退到 `ctx.tools.get('todo_write', agent)` 且不记误报诊断，修复真实 AgentLoop 中 stale 失效问题。`todo:contract` 与 `tools/pre-execute` 仍严格只认当前 step `toolSet`。
+- **状态瘦身与缓存自愈**：移除无消费者的 `lastWriteAudit` 及其双套校验，`todoContext` 精简为 `{ todos, stepsSinceWrite, guardFired, writeSeq }`，`stateVersion` 升至 `5`。同版本损坏缓存行在 `stateSchema.parse` 记录一次 `D-STATE` 并抛出 `Error`，交由宿主 `SessionProjectionCache.hydratePrepared` 丢弃损坏行并从 `seq 0` 全量重放重建。
+- **诊断与异常收敛**：消除所有空 `catch`，`todo:contract`、`todo:current`、`agent/turn-stopping` 内部异常按 `D-REQ` 去重记录；`single-active` 强制覆盖并行宿主时记录一次 `D-DESC` 冲突诊断，且在工具 `hidden` / `unavailable` 时退避；契约增加 Plan Mode 兼容说明与非宿主强制声明。
+- **死代码清理**：移除 `todoToolDefinition`、`isParallelDescription`、`isParallelTodoExecution` 与 `todoContextText` 的旧布尔分支；测试 seam 导出均标注 `@internal`。
+- **契约与守卫终态一致性**：`unverified` / `name-unfinished` 契约明确区分“仍在处理”与“被阻塞/停止”，要求收尾前将已停止或被阻塞项退回 `pending`（`parallel-safe` 仅在仍有后台任务/子代理运行中时保留 `in_progress`）；消除 `todoGuardText` 自相矛盾；`parallel-safe` 下 `guard: true` 在任意 `in_progress` 遗留收尾时最多 steer 一次（同时 stale 时附带 stale 步数提示）。
+- **测试**：`node --test tests/*.test.mjs` — **110 项通过，0 失败，0 skipped**（含真实 DSH AgentLoop、真实 `refreshContext` stale、`includeRuntimeContext: false`、single-active/parallel-safe guard 投递、卸载恢复、`SessionProjectionRegistry.hydrate` 损坏行重放恢复、Cordis Config 加载校验、PTC 嵌套 `todo_write` 集成及 preset 矩阵）。
 
 ## 剩余 backlog
 
-### P1 — 完整 shipped preset / PTC executor 组合
+### P1 — 完整 shipped preset 端到端
 
-- 已新增真实 AgentLoop + 真实 `todo_write` 集成测试：双 host 描述、contract 注入、`todo:current`、批量完成、Minimal 无工具与 audit gate。
-- 仍需在环境允许时覆盖完整 shipped preset bundle（尤其 OPS(PTC) 与 PTC executor）的 AgentLoop 端到端；插件本身不绑定 executor。
+- 当前已覆盖真实 AgentLoop + Native/PTC 执行器与 `dsh-tool-todo` 组合。
+- 环境允许时可在完整 web-app shipped preset bundle（含 OPS(PTC)）下补充端到端冒烟。
 
-### P2 — 成本与上游
+### P2 — 上游协作
 
-- 评估长任务下 stale 无上限的上下文成本，考虑可选退避/上限并保持文本变化产生新 snapshot。
-- 若上游提供 `TOOL_TODO` section，则把 contract 文本 upstream；插件保留增强、状态回注与可选 enforcement。
-- 若要细粒度控制，再考虑 per-preset 策略（当前按 description 自动分辨，已覆盖 shipped preset）。
+- 若上游 `SECTION_ORDERS` 提供 `TOOL_TODO` 或 `dsh-tool-todo` 公开只读并行策略能力，优先改用公开接口，替代 description 子句识别。
+- 若上游未来在 `refreshContext` 透传 `toolSet` 或引入 step 级 `when` 可见性，将 `todo:current` 的 `ctx.tools.get` 近似替换为 step 级能力或退避。
 
 ## 非目标
 
 - 不覆盖宿主 preset 或 `tool-todo` 的 `allowParallelInProgress`，不修改 DSH 上游。
 - 不默认拒绝宿主原本接受的 `todo_write` 调用，不默认 steer turn 结束。
-- 不改变 Standard/PTC/OPS(PTC) 的宿主并行 Todo 语义与宿主事件格式；插件私有的 `todoContext` projection `stateVersion` 升至 4。
+- 不新增限制批量完成的第五种策略，不新增 `maxStaleReminders` 或强制保留 runtime context 的配置项。
 
 ## 当前验证
 
-- `node --test tests/*.test.mjs`
+- `node --test tests/*.test.mjs`（109 pass / 0 fail / 0 skipped）

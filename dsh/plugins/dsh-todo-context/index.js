@@ -2,16 +2,15 @@
  * dsh-todo-context — the model-facing Todo workflow layer for DeepSeek Harness.
  *
  * Around the official todo_write tool this plugin provides:
- *  - `todo:contract`: a system-prompt section with the todo discipline
- *    (single-active default; a parallel-safe variant is available by policy).
+ *  - `todo:contract`: a system-prompt section with the todo discipline derived
+ *    from rules.js (Appendix A single source of truth).
  *  - `todo:current`: a runtime-context contribution that re-presents the
- *    current list after todo/write with changed writeSeq on every accepted write.
+ *    current list after todo/write with incremented writeSeq on every accepted write.
  *  - a stale reminder whose wording follows the active discipline mode.
- *  - a tools/pre-execute audit gate for single-active (and opt-in parallel-safe) writes.
- *  - an agent/turn-stopping guard (single-active always; parallel-safe opt-in when stale).
+ *  - an opt-in tools/pre-execute audit gate (`audit: false` by default).
+ *  - an opt-in agent/turn-stopping guard (`guard: false` by default).
  *
- * parallelPolicy: parallel-safe (default), auto (legacy backoff), single-active (force),
- * parallel-safe (short parallel contract + neutral stale; audit/guard opt-in), off.
+ * parallelPolicy: `parallel-safe` (default), `single-active` (explicit override), `off`.
  *
  * Extension points: ctx.sessionProjections.register, ctx.systemPrompt.section,
  * ctx.systemPrompt.context, ctx.on('tools/pre-execute'), ctx.on('agent/turn-stopping').
@@ -19,11 +18,40 @@
 
 import { randomUUID } from 'node:crypto'
 import Schema from '@deepseek-ai/schemastery'
-import { AUDIT_CODES, auditTodoWrite } from './audit.js'
+import { auditTodoWrite } from './audit.js'
 import { quoteTodoContent, tallyOf, todoDenyReason } from './deny-reason.js'
+import {
+  ADVISORY_RULES,
+  AUDIT_CODES,
+  AUDIT_PRIORITY,
+  AUDIT_RULES,
+  TODO_CONTRACT_EXAMPLE,
+  TODO_CONTRACT_RULES,
+  TODO_CONTRACT_TEXT,
+  TODO_DENY_TEXT,
+  TODO_PARALLEL_CONTRACT_EXAMPLE,
+  TODO_PARALLEL_CONTRACT_RULES,
+  TODO_PARALLEL_CONTRACT_TEXT,
+  buildTodoContractText,
+} from './rules.js'
 import { foldTodoContext, GUARD_SOURCE_KIND, initialTodoState, parseTodoState, TODO_STATE_VERSION } from './state.js'
 
-export { AUDIT_CODES, AUDIT_PRIORITY, auditTodoWrite } from './audit.js'
+/** @internal Test seam — not a public plugin API. */
+export {
+  ADVISORY_RULES,
+  AUDIT_CODES,
+  AUDIT_PRIORITY,
+  AUDIT_RULES,
+  TODO_CONTRACT_EXAMPLE,
+  TODO_CONTRACT_RULES,
+  TODO_CONTRACT_TEXT,
+  TODO_DENY_TEXT,
+  TODO_PARALLEL_CONTRACT_EXAMPLE,
+  TODO_PARALLEL_CONTRACT_RULES,
+  TODO_PARALLEL_CONTRACT_TEXT,
+  auditTodoWrite,
+  buildTodoContractText,
+}
 
 export const name = 'dsh-todo-context'
 export const inject = ['systemPrompt', 'sessionProjections', 'tools']
@@ -33,74 +61,92 @@ const TODO_TOOL_NAME = 'todo_write'
 // Normalized host clauses; classification backs off on unknown or conflicting wording.
 const SINGLE_ACTIVE_DESCRIPTION_CLAUSE = 'keep exactly one todo in_progress'
 const PARALLEL_DESCRIPTION_CLAUSE = 'several only when work runs in parallel'
-const PARALLEL_POLICIES = Object.freeze(['auto', 'single-active', 'parallel-safe', 'off'])
+const PARALLEL_POLICIES = Object.freeze(['parallel-safe', 'single-active', 'off'])
 const DEFAULT_PARALLEL_POLICY = 'parallel-safe'
 
-/** Loader schema: stale threshold plus parallel discipline controls. */
-export const Config = Schema.object({
+const BaseConfig = Schema.object({
   staleAfterSteps: Schema.natural().min(1).default(DEFAULT_STALE_AFTER_STEPS),
   parallelPolicy: Schema.union([...PARALLEL_POLICIES]).default(DEFAULT_PARALLEL_POLICY),
   audit: Schema.boolean().default(false),
   guard: Schema.boolean().default(false),
 })
 
-/** One machine-checkable contract rule per audit code (the evidence rule is not checkable). */
-export const TODO_CONTRACT_RULES = Object.freeze([
-  { code: AUDIT_CODES.H3, text: 'At most one item may be `in_progress` at a time.' },
-  { code: AUDIT_CODES.H1, text: 'At most one item may become `completed` per write.' },
-  { code: AUDIT_CODES.H2, text: 'Only an item that was `in_progress` may become `completed`.' },
-  { code: AUDIT_CODES.H5, text: 'A first write cannot contain `completed`.' },
-  { code: AUDIT_CODES.H4, text: 'Completed items are immutable: same content, same status.' },
-])
+const ALLOWED_CONFIG_KEYS = Object.freeze(Object.keys(BaseConfig.dict))
+const ALLOWED_CONFIG_KEY_SET = new Set(ALLOWED_CONFIG_KEYS)
 
-/** A legal first todo_write argument, same shape as the tool's `todos` array. */
-export const TODO_CONTRACT_EXAMPLE = Object.freeze([
-  { content: 'run the test suite', status: 'in_progress' },
-  { content: 'fix the failing test', status: 'pending' },
-])
+function isPlainObject(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+}
 
-export const TODO_CONTRACT_TEXT = [
-  '## Todo discipline (todo_write)',
-  '',
-  'Use `todo_write` for multi-step work only: aim for 3–8 independently verifiable items, one observable outcome each — that range is guidance, not a limit. Each call replaces the whole list: always send every item. The list is turn-scoped: a new turn starts from an empty list — do not re-submit the list from a previous turn.',
-  ...TODO_CONTRACT_RULES.map(rule => `- ${rule.text}`),
-  '- Mark an item `completed` only with verification evidence (command output, test result, diff, file:line); if it is not verified, leave it `in_progress` and state what is missing.',
-  '- Add new items as `pending` at any time; reword or delete pending or in_progress items when scope changes.',
-  '- Before the final answer, re-read the list: no item may remain `in_progress`; name any `pending` item you did not finish.',
-  `- Example \`todo_write\` argument (todos array): ${JSON.stringify(TODO_CONTRACT_EXAMPLE)}`,
-].join('\n')
+function assertStrictConfigInput(raw) {
+  if (raw === undefined || raw === null || !isPlainObject(raw)) return
+  if (Object.hasOwn(raw, 'maxStaleReminders')) {
+    throw new Schema.ValidationError(
+      'dsh-todo-context: config key "maxStaleReminders" was removed in v0.3.0; stale reminders are now uncapped. '
+      + `Remove the key and use "staleAfterSteps" (default ${DEFAULT_STALE_AFTER_STEPS}) to set the reminder interval.`,
+      { path: ['maxStaleReminders'] },
+    )
+  }
+  const unknown = Object.keys(raw).filter(key => !ALLOWED_CONFIG_KEY_SET.has(key))
+  if (unknown.length > 0) {
+    throw new Schema.ValidationError(
+      `dsh-todo-context: unknown config key(s): ${unknown.map(key => JSON.stringify(key)).join(', ')}. `
+      + `Allowed keys: ${ALLOWED_CONFIG_KEYS.join(', ')}.`,
+      { path: [unknown[0]] },
+    )
+  }
+  if (raw.parallelPolicy === 'auto') {
+    throw new Schema.ValidationError(
+      'dsh-todo-context: parallelPolicy "auto" was removed; use "parallel-safe" instead (allowed: parallel-safe, single-active, off).',
+      { path: ['parallelPolicy'] },
+    )
+  }
+}
 
+/**
+ * Loader schema with strict key/migration validation enforced BEFORE BaseConfig
+ * runs, so Cordis's `~standard.validate` and direct `Config(raw)` calls both
+ * reject removed keys, unknown/misspelled keys, and `parallelPolicy: "auto"`.
+ */
+export const Config = Object.assign(
+  function Config(data, options) {
+    assertStrictConfigInput(data)
+    return BaseConfig(data, options)
+  },
+  {
+    dict: BaseConfig.dict,
+    type: BaseConfig.type,
+    meta: BaseConfig.meta,
+    toJSON: () => BaseConfig.toJSON(),
+  },
+)
+Object.setPrototypeOf(Config, Schema.prototype)
+Object.defineProperty(Config, '~standard', {
+  configurable: true,
+  enumerable: false,
+  value: {
+    version: 1,
+    vendor: 'schemastery',
+    validate(value) {
+      try {
+        assertStrictConfigInput(value)
+      } catch (error) {
+        if (Schema.ValidationError.is(error)) {
+          return { issues: [{ message: error.message, path: error.options.path }] }
+        }
+        throw error
+      }
+      return BaseConfig['~standard'].validate(value)
+    },
+  },
+})
 
-export const TODO_PARALLEL_CONTRACT_RULES = Object.freeze([
-  { code: AUDIT_CODES.H5, text: 'A first write cannot contain `completed`.' },
-  { code: AUDIT_CODES.H2, text: 'Only an item that was `in_progress` may become `completed`.' },
-  { code: AUDIT_CODES.H4, text: 'Completed items are immutable: same content, same status.' },
-])
-
-/** A legal first write for a parallel-capable host: two active items, one pending. */
-export const TODO_PARALLEL_CONTRACT_EXAMPLE = Object.freeze([
-  { content: 'implement the parser', status: 'in_progress' },
-  { content: 'implement the report', status: 'in_progress' },
-  { content: 'run integration tests', status: 'pending' },
-])
-
-export const TODO_PARALLEL_CONTRACT_TEXT = [
-  '## Todo discipline (todo_write, parallel work)',
-  '',
-  'Use `todo_write` for multi-step work only: aim for 3–8 independently verifiable items, one observable outcome each — that range is guidance, not a limit. Each call replaces the whole list: always send every item. The list is turn-scoped: a new turn starts from an empty list — do not re-submit the list from a previous turn.',
-  '- Several items may be `in_progress` at once only while those tasks are actively being worked on or verified; do not move a pending task to `in_progress` before you start it.',
-  ...TODO_PARALLEL_CONTRACT_RULES.map(rule => `- ${rule.text}`),
-  '- Mark an item `completed` only with verification evidence (command output, test result, diff, file:line); if it is not verified, leave it `in_progress` and state what is missing.',
-  '- When an item has verification evidence, mark it completed in the next `todo_write`; one write may mark several completed only when the same verification already proved them. Do not keep verified items open just to batch them later.',
-  '- Add new items as `pending` at any time; reword or delete pending or in_progress items when scope changes.',
-  '- Before the final answer, re-read the list: name any `in_progress` or `pending` item you did not finish; do not claim it is done.',
-  `- Example \`todo_write\` argument (todos array): ${JSON.stringify(TODO_PARALLEL_CONTRACT_EXAMPLE)}`,
-].join('\n')
 /**
  * Step-count stale reminder. The text changes at every staleAfterSteps
  * boundary (10/20/30/40…, no cap), so an ignored reminder is a new runtime
  * context snapshot instead of disappearing after one step. The parallel-safe
  * wording is neutral about how many items are in_progress.
+ * @internal Test seam — not a public plugin API.
  */
 export function staleReminderText(stepsSinceWrite, staleAfterSteps = DEFAULT_STALE_AFTER_STEPS, parallel = false) {
   if (!Number.isFinite(stepsSinceWrite) || stepsSinceWrite < staleAfterSteps) return ''
@@ -111,13 +157,15 @@ export function staleReminderText(stepsSinceWrite, staleAfterSteps = DEFAULT_STA
   return `Todo list stale: todo_write has not been called for at least ${boundary} steps. Call todo_write now: mark the verified item completed and set the next item in_progress.`
 }
 
-/** Render the short context line; '' removes the contribution. */
+/**
+ * Render the short context line; '' removes the contribution.
+ * @internal Test seam — not a public plugin API.
+ */
 export function todoContextText(state, staleAfterSteps = DEFAULT_STALE_AFTER_STEPS, mode = 'single-active') {
   if (state === null || state === undefined) return ''
   const todos = Array.isArray(state.todos) ? state.todos : []
   if (todos.length === 0) return ''
 
-  const resolvedMode = mode === true ? 'off' : (mode === false || mode === undefined || mode === null ? 'single-active' : mode)
   const { pending, inProgress, completed } = tallyOf(todos)
   const quote = item => quoteTodoContent(item?.content ?? '')
   const active = todos.filter(item => item?.status === 'in_progress').map(quote)
@@ -133,13 +181,17 @@ export function todoContextText(state, staleAfterSteps = DEFAULT_STALE_AFTER_STE
 
   let stale = ''
   if (inProgress > 0 || pending > 0) {
-    if (resolvedMode === 'single-active') stale = staleReminderText(state.stepsSinceWrite, staleAfterSteps, false)
-    else if (resolvedMode === 'parallel-safe') stale = staleReminderText(state.stepsSinceWrite, staleAfterSteps, true)
+    if (mode === 'single-active') stale = staleReminderText(state.stepsSinceWrite, staleAfterSteps, false)
+    else if (mode === 'parallel-safe') stale = staleReminderText(state.stepsSinceWrite, staleAfterSteps, true)
   }
   if (stale !== '') text += `\n${stale}`
   return text
 }
-/** Text for the turn-stopping guard; '' when the list has no in_progress item. */
+
+/**
+ * Text for the turn-stopping guard; '' when the list has no in_progress item.
+ * @internal Test seam — not a public plugin API.
+ */
 export function todoGuardText(state) {
   if (state === null || state === undefined) return ''
   const todos = state.todos
@@ -148,25 +200,12 @@ export function todoGuardText(state) {
     .filter(item => item?.status === 'in_progress')
     .map(item => String(item.content ?? ''))
   if (active.length === 0) return ''
-  const shown = active.slice(0, 3).map(content => JSON.stringify(content)).join(', ')
+  const shown = active.slice(0, 3).map(content => quoteTodoContent(content)).join(', ')
   const extra = active.length > 3 ? ` (+${active.length - 3} more)` : ''
   return `The todo list still has ${active.length} in_progress item(s): ${shown}${extra}. `
     + 'Before ending the turn, call todo_write: mark only that one completed (only with verification evidence) and set the next item in_progress; '
-    + 'otherwise leave it in_progress or return it to pending and state what is missing. '
+    + 'otherwise return it to pending and state what is missing. '
     + 'Do NOT mark multiple items completed. Do not end the turn with an in_progress todo.'
-}
-
-/** The todo_write definition this step sees, when the tool set exposes one. */
-export function todoToolDefinition(context) {
-  const toolSet = context?.toolSet
-  if (toolSet === undefined || toolSet === null || typeof toolSet.view !== 'function') return undefined
-  const scope = context.scope ?? context.agent
-  if (scope === undefined) return undefined
-  try {
-    return toolSet.view(scope).get(TODO_TOOL_NAME)
-  } catch {
-    return undefined
-  }
 }
 
 /** Normalize host wording: drop inline backticks and collapse whitespace/case. */
@@ -177,6 +216,7 @@ function normalizeTodoDescription(description) {
 /**
  * Classify the active-status clause in the visible todo_write description.
  * Unknown or conflicting wording is not guessed; callers back off.
+ * @internal Test seam — not a public plugin API.
  * @param {unknown} description
  * @returns {'parallel' | 'single-active' | 'unknown'}
  */
@@ -189,17 +229,28 @@ export function classifyTodoDescription(description) {
   return parallel ? 'parallel' : 'single-active'
 }
 
-/** Whether the visible todo_write description advertises parallel work. */
-export function isParallelDescription(description) {
-  return classifyTodoDescription(description) === 'parallel'
+function errorMessage(error) {
+  return error instanceof Error ? error.message : String(error)
 }
 
-/** Whether this execution's step admits the parallel todo_write description. */
-export function isParallelTodoExecution(exec) {
-  return isParallelDescription(todoToolDefinition({ toolSet: exec?.toolSet, scope: exec?.agent })?.description)
+function classifyToolDefinition(definition) {
+  if (definition === undefined || definition === null) return { status: 'hidden' }
+  let description
+  try {
+    description = definition.description
+  } catch (error) {
+    return { status: 'unavailable', reason: `todo_write definition unreadable: ${errorMessage(error)}` }
+  }
+  if (typeof description !== 'string') {
+    return { status: 'unavailable', reason: 'todo_write description is not a string' }
+  }
+  return { status: 'visible', definition, description }
 }
 
-/** Inspect the step's visible todo_write definition and classify how it was found. */
+/**
+ * Inspect the step's visible todo_write definition strictly via `context.toolSet`.
+ * @internal Test seam — not a public plugin API.
+ */
 export function inspectTodoTool(context) {
   const toolSet = context?.toolSet
   if (toolSet === undefined || toolSet === null) return { status: 'unavailable', reason: 'toolSet missing' }
@@ -224,7 +275,10 @@ export function inspectTodoTool(context) {
   return classifyToolDefinition(definition)
 }
 
-/** Inspect the registered todo_write definition used by the turn-stopping guard. */
+/**
+ * Inspect the scope-visible registered todo_write definition via `ctx.tools.get`.
+ * @internal Test seam — not a public plugin API.
+ */
 export function inspectRegisteredTodoTool(ctx, agent) {
   if (ctx?.tools === undefined || ctx.tools === null) return { status: 'unavailable', reason: 'tools service missing' }
   if (typeof ctx.tools.get !== 'function') return { status: 'unavailable', reason: 'tools.get missing' }
@@ -237,51 +291,56 @@ export function inspectRegisteredTodoTool(ctx, agent) {
   return classifyToolDefinition(definition)
 }
 
-function errorMessage(error) {
-  return error instanceof Error ? error.message : String(error)
+/**
+ * Inspect todo_write for the runtime-context refresh path. When `context.toolSet`
+ * is explicitly provided, it is authoritative (never falls back to registered
+ * definitions); only when `toolSet` is absent (AgentLoop refreshContext) does it
+ * approximate visibility via `ctx.tools.get(todo_write, agent)`.
+ * @internal Test seam — not a public plugin API.
+ */
+export function inspectRefreshTodoTool(ctx, context) {
+  if (context?.toolSet !== undefined && context?.toolSet !== null) {
+    return inspectTodoTool(context)
+  }
+  return inspectRegisteredTodoTool(ctx, context?.agent)
 }
 
-function classifyToolDefinition(definition) {
-  if (definition === undefined || definition === null) return { status: 'hidden' }
-  let description
-  try {
-    description = definition.description
-  } catch (error) {
-    return { status: 'unavailable', reason: `todo_write definition unreadable: ${errorMessage(error)}` }
-  }
-  if (typeof description !== 'string') {
-    return { status: 'unavailable', reason: 'todo_write description is not a string' }
-  }
-  return { status: 'visible', definition, description }
-}
-
-/** Resolve the active discipline from inspected tool info and configured policy. */
+/**
+ * Resolve the active discipline mode from inspected tool info and configured policy.
+ * @internal Test seam — not a public plugin API.
+ */
 export function resolveDisciplineMode(info, policy = DEFAULT_PARALLEL_POLICY) {
-  if (policy === 'off') return 'off'
+  if (policy === 'off' || info?.status !== 'visible') return 'off'
   if (policy === 'single-active') return 'single-active'
-  if (info?.status !== 'visible') return 'off'
   const descriptionMode = classifyTodoDescription(info.description)
   if (descriptionMode === 'unknown') return 'off'
   if (descriptionMode === 'single-active') return 'single-active'
-  return policy === 'parallel-safe' ? 'parallel-safe' : 'off'
+  return 'parallel-safe'
 }
 
-/** Parallel-safe turn-stopping guard text; only fires once the list is stale. */
+/**
+ * Parallel-safe turn-stopping guard text; fires whenever any in_progress item
+ * remains at turn-stopping, and includes the stale boundary when also stale.
+ * @internal Test seam — not a public plugin API.
+ */
 export function todoParallelGuardText(state, staleAfterSteps = DEFAULT_STALE_AFTER_STEPS) {
   if (state === null || state === undefined) return ''
-  if (!Number.isFinite(state.stepsSinceWrite) || state.stepsSinceWrite < staleAfterSteps) return ''
   const todos = state.todos
   if (!Array.isArray(todos)) return ''
   const active = todos
     .filter(item => item?.status === 'in_progress')
     .map(item => String(item.content ?? ''))
   if (active.length === 0) return ''
-  const shown = active.slice(0, 3).map(content => JSON.stringify(content)).join(', ')
+  const shown = active.slice(0, 3).map(content => quoteTodoContent(content)).join(', ')
   const extra = active.length > 3 ? ` (+${active.length - 3} more)` : ''
-  const boundary = Math.floor(state.stepsSinceWrite / staleAfterSteps) * staleAfterSteps
-  return `The todo list has been stale for at least ${boundary} steps with ${active.length} in_progress item(s): ${shown}${extra}. `
-    + 'Before ending the turn, call todo_write to reconcile the list: mark only verified items completed (with verification evidence) and update unfinished items; several in_progress items are allowed in parallel. '
-    + 'Do not end the turn with stale in_progress todos.'
+  const isStale = Number.isFinite(state.stepsSinceWrite) && state.stepsSinceWrite >= staleAfterSteps
+  const prefix = isStale
+    ? `The todo list has been stale for at least ${Math.floor(state.stepsSinceWrite / staleAfterSteps) * staleAfterSteps} steps with ${active.length} in_progress item(s): ${shown}${extra}. `
+    : `The todo list still has ${active.length} in_progress item(s): ${shown}${extra}. `
+  return prefix
+    + 'Before ending the turn, call todo_write to reconcile the list: mark verified items completed (with verification evidence), '
+    + 'return stopped or blocked items to pending, and keep in_progress only for work still actively running in the background; '
+    + 'several in_progress items are allowed in parallel.'
 }
 
 /**
@@ -289,15 +348,7 @@ export function todoParallelGuardText(state, staleAfterSteps = DEFAULT_STALE_AFT
  * @param {{ staleAfterSteps?: number, parallelPolicy?: string, audit?: boolean, guard?: boolean }} [config]
  */
 export async function apply(ctx, config = {}) {
-  const resolved = Config(config)
-  // Schema.object passes unknown keys through; reject the removed key explicitly.
-  if (Object.hasOwn(resolved, 'maxStaleReminders')) {
-    throw new Error(
-      'dsh-todo-context: config key "maxStaleReminders" was removed in v0.3.0; stale reminders are now uncapped. '
-      + `Remove the key and use "staleAfterSteps" (default ${DEFAULT_STALE_AFTER_STEPS}) to set the reminder interval.`,
-    )
-  }
-  const { staleAfterSteps, parallelPolicy, audit, guard } = resolved
+  const { staleAfterSteps, parallelPolicy, audit, guard } = Config(config)
   const diagnostics = new Set()
   const warnOnce = (key, message) => {
     if (diagnostics.has(key)) return
@@ -305,31 +356,34 @@ export async function apply(ctx, config = {}) {
     if (typeof ctx.logger?.warn === 'function') ctx.logger.warn(message)
     else console.warn(message)
   }
-  const warnUnavailable = info => {
-    if (info?.status !== 'unavailable') return
-    warnOnce(`unavailable:${info.reason}`, `dsh-todo-context: todo_write mode unavailable (${info.reason}).`)
+  const warnTool = info => {
+    if (parallelPolicy === 'off' || info?.status !== 'unavailable') return
+    warnOnce(`tool:${info.reason}`, `dsh-todo-context: todo_write unavailable (${info.reason}).`)
   }
-  const warnMode = info => {
-    if (info?.status !== 'visible' || parallelPolicy === 'off' || parallelPolicy === 'single-active') return
+  const warnDescription = info => {
+    if (info?.status !== 'visible') return
     const descriptionMode = classifyTodoDescription(info.description)
-    if (descriptionMode === 'unknown') {
+    if (parallelPolicy === 'parallel-safe' && descriptionMode === 'unknown') {
       warnOnce(
-        'description-unknown',
-        'dsh-todo-context: unrecognized todo_write description; expected the host single-active or parallel active-status clause. Backing off without a contract.',
+        `desc-unknown:${info.description}`,
+        `dsh-todo-context: unrecognized todo_write description (${quoteTodoContent(info.description)}); backing off without a contract.`,
       )
       return
     }
-    if (descriptionMode === 'parallel' && parallelPolicy === 'auto') {
+    if (parallelPolicy === 'single-active' && descriptionMode === 'parallel') {
       warnOnce(
-        'parallel-auto-backoff',
-        'dsh-todo-context: parallel todo_write detected while parallelPolicy is "auto"; parallel guidance is disabled. Set parallelPolicy: "parallel-safe" to enable it.',
+        `desc-conflict:${info.description}`,
+        `dsh-todo-context: parallelPolicy "single-active" overrides host parallel todo_write description (${quoteTodoContent(info.description)}); parallel writes may be rejected when audit is enabled.`,
       )
     }
   }
-  const inspectContext = context => {
-    const info = inspectTodoTool(context)
-    warnUnavailable(info)
-    warnMode(info)
+  const warnReq = (site, error) => {
+    const reason = errorMessage(error)
+    warnOnce(`req:${site}:${reason}`, `dsh-todo-context: internal error in ${site} (${reason}).`)
+  }
+  const inspectInfo = info => {
+    warnTool(info)
+    warnDescription(info)
     return info
   }
 
@@ -337,10 +391,11 @@ export async function apply(ctx, config = {}) {
     key: 'todoContext',
     // Plain state: no wire block, so this projection stays host-only.
     stateSchema: {
-      parse: value => parseTodoState(value, (problem) => {
-        const message = `dsh-todo-context: invalid todo state (${problem}); using the empty state`
-        if (typeof ctx.logger?.warn === 'function') ctx.logger.warn(message)
-        else console.warn(message)
+      parse: value => parseTodoState(value, problem => {
+        warnOnce(
+          `state:${problem}`,
+          `dsh-todo-context: invalid todo state (${problem}); discarding corrupted cache row.`,
+        )
       }),
     },
     stateVersion: TODO_STATE_VERSION,
@@ -348,12 +403,12 @@ export async function apply(ctx, config = {}) {
     apply: foldTodoContext,
   })
 
-  // Hard gate: audit todo_write against the accepted list before the body
-  // runs. A denial never dispatches, so no todo/write event is appended and
-  // the state, stepsSinceWrite and lastWriteAudit stay untouched.
+  // Hard gate (opt-in): audit todo_write against the accepted list before the
+  // body runs. A denial never dispatches, so no todo/write event is appended and
+  // state stays untouched. State read failures propagate loudly (never bypass).
   ctx.on('tools/pre-execute', async (exec, next) => {
     if (exec.name !== TODO_TOOL_NAME) return next()
-    const info = inspectContext({ toolSet: exec.toolSet, scope: exec.agent })
+    const info = inspectInfo(inspectTodoTool({ toolSet: exec.toolSet, scope: exec.agent }))
     const mode = resolveDisciplineMode(info, parallelPolicy)
     if (mode === 'off' || !audit) return next()
     const session = exec.agent?.session
@@ -367,58 +422,57 @@ export async function apply(ctx, config = {}) {
   })
 
   // Static guidance lives in the system prompt and is contributed only when
-  // todo_write is actually in this step's tool set and the active policy is not off.
+  // todo_write is in this step's toolSet and the resolved mode is active.
   ctx.systemPrompt.section({
     name: 'todo:contract',
     order: ctx.systemPrompt.getSectionOrder('TOOL_GOAL') + 1,
     text: context => {
-      const info = inspectContext(context)
-      if (info.status !== 'visible') return ''
-      const mode = resolveDisciplineMode(info, parallelPolicy)
-      if (mode === 'single-active') return TODO_CONTRACT_TEXT
-      if (mode === 'parallel-safe') return TODO_PARALLEL_CONTRACT_TEXT
-      return ''
+      try {
+        const info = inspectInfo(inspectTodoTool(context))
+        const mode = resolveDisciplineMode(info, parallelPolicy)
+        if (mode === 'single-active') return TODO_CONTRACT_TEXT
+        if (mode === 'parallel-safe') return TODO_PARALLEL_CONTRACT_TEXT
+        return ''
+      } catch (error) {
+        warnReq('todo:contract', error)
+        return ''
+      }
     },
     interpolate: false,
   })
 
+  // Runtime context obeys the host includeRuntimeContext switch (no required: true).
   ctx.systemPrompt.context({
     name: 'todo:current',
     order: ctx.systemPrompt.getContextOrder('WORKING_DIRECTORY') + 1,
-    // Operational context: keep it even when optional runtime context is off.
-    required: true,
     interpolate: false,
     text: context => {
       if (context.agent === undefined) return ''
       try {
-        const info = inspectContext(context)
+        const info = inspectInfo(inspectRefreshTodoTool(ctx, context))
+        if (info.status !== 'visible') return ''
         const mode = resolveDisciplineMode(info, parallelPolicy)
         return todoContextText(todoContext.stateOf(context.agent.session), staleAfterSteps, mode)
-      } catch {
-        // A malfunctioning context contribution must not break a model request.
+      } catch (error) {
+        warnReq('todo:current', error)
         return ''
       }
     },
   })
 
-  // A turn about to close with an in_progress todo gets exactly one steering
-  // step to reconcile the list (agent/turn-stopping is the serial checkpoint
-  // before the turn commits; agent.steer() makes the loop re-read its inbox
-  // and run another step). The ledger's guardFired flag (set when the steer
-  // message is spliced into the inbox) keeps a model that ignores the steer
-  // from spinning the loop; turn/start resets it.
+  // Opt-in turn-stopping guard: steer at most once per turn when an in_progress
+  // todo remains (in parallel-safe mode, mentions stale boundary when also stale).
   ctx.on('agent/turn-stopping', ({ agent }) => {
     if (agent === undefined || agent === null || typeof agent.steer !== 'function') return
     let state
     let mode
     try {
-      const info = inspectRegisteredTodoTool(ctx, agent)
-      warnUnavailable(info)
-      warnMode(info)
+      const info = inspectInfo(inspectRegisteredTodoTool(ctx, agent))
       mode = resolveDisciplineMode(info, parallelPolicy)
       if (mode === 'off' || !guard) return
       state = todoContext.stateOf(agent.session)
-    } catch {
+    } catch (error) {
+      warnReq('agent/turn-stopping', error)
       return
     }
     if (state?.guardFired === true) return
@@ -426,6 +480,9 @@ export async function apply(ctx, config = {}) {
       ? todoParallelGuardText(state, staleAfterSteps)
       : todoGuardText(state)
     if (text === '') return
+    const isStale = mode === 'parallel-safe'
+      && Number.isFinite(state?.stepsSinceWrite)
+      && state.stepsSinceWrite >= staleAfterSteps
     try {
       agent.steer({
         id: randomUUID(),
@@ -434,13 +491,13 @@ export async function apply(ctx, config = {}) {
         source: {
           kind: GUARD_SOURCE_KIND,
           form: 'notice',
-          summary: mode === 'parallel-safe'
+          summary: isStale
             ? 'stale todo list still has an in_progress item'
             : 'todo list still has an in_progress item',
         },
       })
-    } catch {
-      // The host may have disposed the agent at this boundary.
+    } catch (error) {
+      warnReq('agent/turn-stopping:steer', error)
     }
   })
 }

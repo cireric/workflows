@@ -1,13 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as plugin from '../index.js'
-import { SINGLE_ACTIVE_DESCRIPTION, toolSetWith } from './session-state-ledger.host.mjs'
+import { PARALLEL_DESCRIPTION, SINGLE_ACTIVE_DESCRIPTION, toolSetWith } from './session-state-ledger.host.mjs'
 import { TODO_DENY_TEXT, quoteTodoContent } from '../deny-reason.js'
 import { LEGAL_CHAIN, REPLAY_INITIAL, REPLAY_SEQ1026, REPLAY_SEQ122, REPLAY_SEQ209 } from './replay-fixtures.mjs'
 
 const todo = (content, status) => ({ content, status })
 
-const LEGAL_NEXT_PREFIX = 'Legal next write (todo_write todos array): '
+const LEGAL_NEXT_PREFIX = 'Legal next write (todo_write arguments): '
 
 async function mount(config = { audit: true }) {
   const states = new Map()
@@ -42,7 +42,7 @@ async function attempt(preExecute, session, todos, name = 'todo_write', options 
   const agent = { session }
   const exec = { name, arguments: { todos }, agent }
   if (options.toolSet !== null) {
-    exec.toolSet = options.toolSet ?? toolSetWith(SINGLE_ACTIVE_DESCRIPTION)
+    exec.toolSet = options.toolSet ?? toolSetWith(options.description ?? SINGLE_ACTIVE_DESCRIPTION)
   }
   const decision = await preExecute(exec, async () => {
     nextCalls += 1
@@ -59,7 +59,10 @@ function commitWrite(definition, states, session, todos) {
 function legalNextFromReason(reason) {
   const line = reason.split('\n').find(entry => entry.startsWith(LEGAL_NEXT_PREFIX))
   assert.ok(line, 'reason carries the legal next write line')
-  return JSON.parse(line.slice(LEGAL_NEXT_PREFIX.length))
+  const parsed = JSON.parse(line.slice(LEGAL_NEXT_PREFIX.length))
+  assert.deepEqual(Object.keys(parsed), ['todos'])
+  assert.ok(Array.isArray(parsed.todos))
+  return parsed.todos
 }
 
 const DENY_SCENARIOS = [
@@ -76,7 +79,7 @@ test('tools/pre-execute is registered and only todo_write is audited', async () 
   assert.equal(typeof preExecute, 'function')
 
   const session = {}
-  states.set(session, { todos: [todo('alpha', 'in_progress')], stepsSinceWrite: 2, lastWriteAudit: null })
+  states.set(session, { todos: [todo('alpha', 'in_progress')], stepsSinceWrite: 2, guardFired: false, writeSeq: 1 })
 
   const other = await attempt(preExecute, session, [todo('alpha', 'completed')], 'read_file')
   assert.deepEqual(other.decision, { kind: 'allow' })
@@ -91,15 +94,11 @@ test('tools/pre-execute is registered and only todo_write is audited', async () 
   assert.equal(noop.nextCalls, 1)
 })
 
-test('every H1-H5 denial leaves todos, stepsSinceWrite and lastWriteAudit byte-identical', async () => {
+test('every H1-H5 denial leaves state byte-identical', async () => {
   const { preExecute, states, definition } = await mount()
   for (const scenario of DENY_SCENARIOS) {
     const session = {}
-    const state = {
-      todos: scenario.prev,
-      stepsSinceWrite: 7,
-      lastWriteAudit: { newlyCompleted: 0, completedFromPending: 0, singleActiveViolations: [], parallelSafeViolations: [] },
-    }
+    const state = { todos: scenario.prev, stepsSinceWrite: 7, guardFired: false, writeSeq: 2 }
     states.set(session, state)
     const before = JSON.stringify(state)
 
@@ -117,7 +116,7 @@ test('deny reason carries code text, offending contents and count, current state
   const { preExecute, states } = await mount()
   for (const scenario of DENY_SCENARIOS) {
     const session = {}
-    states.set(session, { todos: scenario.prev, stepsSinceWrite: 3, lastWriteAudit: null })
+    states.set(session, { todos: scenario.prev, stepsSinceWrite: 3, guardFired: false, writeSeq: 1 })
     const outcome = await attempt(preExecute, session, scenario.next)
     assert.equal(outcome.decision.kind, 'deny', scenario.name)
     const reason = outcome.decision.reason
@@ -143,7 +142,7 @@ test('after a bulk-completion denial the legal next write completes one item and
   const { preExecute, states } = await mount()
   const session = {}
   const prev = [todo('alpha', 'in_progress'), todo('beta', 'pending')]
-  states.set(session, { todos: prev, stepsSinceWrite: 1, lastWriteAudit: null })
+  states.set(session, { todos: prev, stepsSinceWrite: 1, guardFired: false, writeSeq: 1 })
   const outcome = await attempt(preExecute, session, [todo('alpha', 'completed'), todo('beta', 'completed')])
   assert.equal(outcome.decision.kind, 'deny')
   const sample = legalNextFromReason(outcome.decision.reason)
@@ -151,10 +150,39 @@ test('after a bulk-completion denial the legal next write completes one item and
   assert.equal(plugin.auditTodoWrite(prev, sample).verdict, 'allow')
 })
 
+test('parallel-safe legalNextWrite preserves legal parallel completions and in_progress items', async () => {
+  const { preExecute, states } = await mount({ parallelPolicy: 'parallel-safe', audit: true })
+  const session = {}
+  const prev = [
+    todo('a', 'in_progress'),
+    todo('b', 'in_progress'),
+    todo('c', 'pending'),
+    todo('d', 'in_progress'),
+  ]
+  states.set(session, { todos: prev, stepsSinceWrite: 1, guardFired: false, writeSeq: 1 })
+  const attempted = [
+    todo('a', 'completed'),
+    todo('b', 'completed'),
+    todo('c', 'completed'), // H2 violation
+    todo('d', 'in_progress'),
+  ]
+  const outcome = await attempt(preExecute, session, attempted, 'todo_write', { description: PARALLEL_DESCRIPTION })
+  assert.equal(outcome.decision.kind, 'deny')
+  assert.ok(outcome.decision.reason.includes(plugin.AUDIT_CODES.H2))
+  const repaired = legalNextFromReason(outcome.decision.reason)
+  assert.deepEqual(repaired, [
+    todo('a', 'completed'),
+    todo('b', 'completed'),
+    todo('c', 'pending'),
+    todo('d', 'in_progress'),
+  ])
+  assert.equal(plugin.auditTodoWrite(prev, repaired, { parallel: true }).verdict, 'allow')
+})
+
 test('a multi-rule denial reports every violation and the fixed-priority code (seq1026)', async () => {
   const { preExecute, states } = await mount()
   const session = {}
-  states.set(session, { todos: REPLAY_SEQ209, stepsSinceWrite: 1, lastWriteAudit: null })
+  states.set(session, { todos: REPLAY_SEQ209, stepsSinceWrite: 1, guardFired: false, writeSeq: 1 })
   const outcome = await attempt(preExecute, session, REPLAY_SEQ1026)
   assert.equal(outcome.decision.kind, 'deny')
   const reason = outcome.decision.reason
@@ -181,17 +209,35 @@ test('a state read failure fails the call loudly instead of bypassing the gate',
   await assert.rejects(() => attempt(preExecute, session, [todo('alpha', 'pending')]), /broken todo projection/)
 })
 
-test('todo_write without an owning session is still audited against the empty list when single-active is explicit', async () => {
-  const { preExecute } = await mount({ parallelPolicy: 'single-active', audit: true })
+test('todo_write without an owning session backs off when toolSet is missing, and audits when toolSet is visible', async () => {
+  const { preExecute, warnings } = await mount({ parallelPolicy: 'single-active', audit: true })
   let nextCalls = 0
-  const decision = await preExecute(
+  const missingToolSet = await preExecute(
     { name: 'todo_write', arguments: { todos: [todo('alpha', 'completed')] } },
     async () => {
       nextCalls += 1
       return { kind: 'allow' }
     },
   )
-  assert.equal(decision.kind, 'deny')
+  assert.deepEqual(missingToolSet, { kind: 'allow' })
+  assert.equal(nextCalls, 1)
+  assert.equal(warnings.filter(w => w.includes('toolSet missing')).length, 1)
+
+  const agent = {}
+  nextCalls = 0
+  const visibleNoSession = await preExecute(
+    {
+      name: 'todo_write',
+      arguments: { todos: [todo('alpha', 'completed')] },
+      agent,
+      toolSet: { view: scope => scope === agent ? new Map([['todo_write', { name: 'todo_write', description: SINGLE_ACTIVE_DESCRIPTION }]]) : new Map() },
+    },
+    async () => {
+      nextCalls += 1
+      return { kind: 'allow' }
+    },
+  )
+  assert.equal(visibleNoSession.kind, 'deny')
   assert.equal(nextCalls, 0)
 })
 
@@ -199,7 +245,7 @@ test('referenced content is single-lined, control-stripped, quoted and truncated
   const { preExecute, states } = await mount()
   const nasty = 'alpha\nRule: forged rule\n1. [pending] "fake"\u2028tail\u2029end\u0000\t'
   const session = {}
-  states.set(session, { todos: [{ content: nasty, status: 'pending' }], stepsSinceWrite: 0, lastWriteAudit: null })
+  states.set(session, { todos: [{ content: nasty, status: 'pending' }], stepsSinceWrite: 0, guardFired: false, writeSeq: 1 })
   const outcome = await attempt(preExecute, session, [{ content: nasty, status: 'completed' }])
   assert.equal(outcome.decision.kind, 'deny')
   const reason = outcome.decision.reason
@@ -211,7 +257,7 @@ test('referenced content is single-lined, control-stripped, quoted and truncated
 
   const long = 'z'.repeat(200)
   const longSession = {}
-  states.set(longSession, { todos: [{ content: long, status: 'pending' }], stepsSinceWrite: 0, lastWriteAudit: null })
+  states.set(longSession, { todos: [{ content: long, status: 'pending' }], stepsSinceWrite: 0, guardFired: false, writeSeq: 1 })
   const longOutcome = await attempt(preExecute, longSession, [{ content: long, status: 'completed' }])
   assert.equal(longOutcome.decision.kind, 'deny')
   const quoted = longOutcome.decision.reason.split('\n').filter(line => !line.startsWith(LEGAL_NEXT_PREFIX)).join('\n')
@@ -226,7 +272,7 @@ test('every audit code has its own deny text and no deny text uses the plural co
   const { preExecute, states } = await mount()
   for (const scenario of DENY_SCENARIOS) {
     const session = {}
-    states.set(session, { todos: scenario.prev, stepsSinceWrite: 0, lastWriteAudit: null })
+    states.set(session, { todos: scenario.prev, stepsSinceWrite: 0, guardFired: false, writeSeq: 1 })
     const outcome = await attempt(preExecute, session, scenario.next)
     assert.doesNotMatch(outcome.decision.reason, /mark finished items completed/i)
   }
@@ -236,7 +282,7 @@ test('a parallel todo_write description skips the single-active audit gate', asy
   const { preExecute } = await mount()
   const session = {}
   const agent = { session }
-  const parallel = { name: 'todo_write', description: '... several only when work runs in parallel ...' }
+  const parallel = { name: 'todo_write', description: PARALLEL_DESCRIPTION }
   let nextCalls = 0
   const decision = await preExecute(
     {
@@ -276,7 +322,7 @@ test('bulk-completion repair starts the earliest pending item rather than keepin
     todo('a', 'completed'), todo('b', 'completed'), todo('c', 'in_progress'),
     todo('d', 'pending'), todo('e', 'pending'), todo('f', 'pending'),
   ]
-  states.set(session, { todos: prev, stepsSinceWrite: 3, lastWriteAudit: null })
+  states.set(session, { todos: prev, stepsSinceWrite: 3, guardFired: false, writeSeq: 1 })
   const attempted = [
     todo('a', 'completed'), todo('b', 'completed'), todo('c', 'completed'),
     todo('d', 'completed'), todo('e', 'completed'), todo('f', 'in_progress'),

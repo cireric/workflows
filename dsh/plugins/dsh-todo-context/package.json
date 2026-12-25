@@ -1,9 +1,9 @@
 {
   "name": "@local/dsh-todo-context",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
   "type": "module",
-  "description": "Complete Todo workflow layer: todo:contract prompt section, todo:current runtime context, uncapped stale reminders and a turn-stopping guard for todo_write.",
+  "description": "Complete Todo workflow layer: todo:contract prompt section, todo:current runtime context, uncapped stale reminders, and opt-in audit gate and turn-stopping guard for todo_write.",
   "main": "./index.js",
   "exports": {
     ".": "./index.js",
@@ -13,6 +13,7 @@
   },
   "files": [
     "index.js",
+    "rules.js",
     "audit.js",
     "deny-reason.js",
     "state.js",

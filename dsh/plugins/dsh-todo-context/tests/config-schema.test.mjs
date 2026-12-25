@@ -19,7 +19,7 @@ test('Config is a Schemastery schema with defaults', () => {
 test('legal policy, audit and guard values are kept as given', () => {
   assert.deepEqual(plugin.Config({ staleAfterSteps: 1 }), { ...defaults, staleAfterSteps: 1 })
   assert.deepEqual(plugin.Config({ staleAfterSteps: 25 }), { ...defaults, staleAfterSteps: 25 })
-  for (const parallelPolicy of ['auto', 'single-active', 'parallel-safe', 'off']) {
+  for (const parallelPolicy of ['parallel-safe', 'single-active', 'off']) {
     assert.deepEqual(plugin.Config({ parallelPolicy }), { ...defaults, parallelPolicy })
   }
   assert.deepEqual(plugin.Config({ audit: true, guard: true }), {
@@ -57,7 +57,13 @@ test('invalid staleAfterSteps fails at load instead of falling back to a default
   }
 })
 
-test('maxStaleReminders is rejected at load with a migration message', async () => {
+test('maxStaleReminders is rejected in Config(), ~standard.validate(), and apply() with a migration message', async () => {
+  assert.throws(() => plugin.Config({ maxStaleReminders: 3 }), /maxStaleReminders.*removed.*staleAfterSteps/is)
+  const validated = plugin.Config['~standard'].validate({ maxStaleReminders: 3 })
+  assert.ok(Array.isArray(validated.issues) && validated.issues.length > 0)
+  assert.match(validated.issues[0].message, /maxStaleReminders/)
+  assert.match(validated.issues[0].message, /staleAfterSteps/)
+
   const error = await plugin.apply({}, { maxStaleReminders: 3 }).then(
     () => { throw new Error('expected apply to reject') },
     reason => reason,
@@ -65,4 +71,33 @@ test('maxStaleReminders is rejected at load with a migration message', async () 
   assert.match(error.message, /maxStaleReminders/)
   assert.match(error.message, /removed/i)
   assert.match(error.message, /staleAfterSteps/)
+})
+
+test('parallelPolicy "auto" is rejected in Config(), ~standard.validate(), and apply() pointing to parallel-safe', async () => {
+  assert.throws(() => plugin.Config({ parallelPolicy: 'auto' }), /auto.*removed.*parallel-safe/is)
+  const validated = plugin.Config['~standard'].validate({ parallelPolicy: 'auto' })
+  assert.ok(Array.isArray(validated.issues) && validated.issues.length > 0)
+  assert.match(validated.issues[0].message, /auto/)
+  assert.match(validated.issues[0].message, /parallel-safe/)
+
+  const error = await plugin.apply({}, { parallelPolicy: 'auto' }).then(
+    () => { throw new Error('expected apply to reject') },
+    reason => reason,
+  )
+  assert.match(error.message, /auto/)
+  assert.match(error.message, /parallel-safe/)
+})
+
+test('unknown or misspelled config keys are rejected in Config(), ~standard.validate(), and apply()', async () => {
+  for (const raw of [{ audti: true }, { extraKey: 1, guadr: true }]) {
+    const keys = Object.keys(raw)
+    assert.throws(() => plugin.Config(raw), error => keys.every(key => error.message.includes(key)))
+    const validated = plugin.Config['~standard'].validate(raw)
+    assert.ok(Array.isArray(validated.issues) && validated.issues.length > 0)
+    for (const key of keys) assert.ok(validated.issues[0].message.includes(key), validated.issues[0].message)
+    await assert.rejects(
+      plugin.apply({}, raw),
+      error => keys.every(key => error.message.includes(key)),
+    )
+  }
 })

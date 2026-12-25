@@ -7,17 +7,11 @@
  */
 
 import { AUDIT_CODES, auditTodoWrite, isTodoItem, todoContentKey } from './audit.js'
+import { formatTodoWriteInput, TODO_DENY_TEXT } from './rules.js'
+
+export { TODO_DENY_TEXT }
 
 const MAX_CONTENT_CHARS = 80
-
-export const TODO_DENY_TEXT = Object.freeze({
-  [AUDIT_CODES.H1]: 'Only one item may be newly completed per write.',
-  [AUDIT_CODES.H2]: 'A newly completed item must have been in_progress in the previous list.',
-  [AUDIT_CODES.H3]: 'At most one item may be in_progress at a time.',
-  [AUDIT_CODES.H4]: 'A completed item is immutable: it must remain with the same content and status.',
-  [AUDIT_CODES.H5]: 'A first write cannot contain a completed item: a new turn starts from an empty list.',
-  [AUDIT_CODES.STRUCTURE]: 'The todos argument must be an array of {content, status} items with a valid status.',
-})
 
 function denyTextFor(code) {
   const text = TODO_DENY_TEXT[code]
@@ -61,6 +55,7 @@ function cloneList(items) {
  * Falls back to the previous list (a legal no-op).
  */
 export function legalNextWrite(prev, next, options = {}) {
+  const parallel = options?.parallel === true
   const previous = Array.isArray(prev) ? prev.filter(isTodoItem) : []
   if (!Array.isArray(next) || !next.every(isTodoItem)) return cloneList(previous)
 
@@ -86,21 +81,25 @@ export function legalNextWrite(prev, next, options = {}) {
     if (before !== 'completed' && before !== 'in_progress') item.status = 'pending'
   }
 
-  const newlyCompleted = candidate.filter(item => item.status === 'completed' && prevStatus.get(item.content) !== 'completed')
-  for (const item of newlyCompleted.slice(1)) item.status = prevStatus.get(item.content) ?? 'pending'
+  if (!parallel) {
+    const newlyCompleted = candidate.filter(item => item.status === 'completed' && prevStatus.get(item.content) !== 'completed')
+    for (const item of newlyCompleted.slice(1)) item.status = prevStatus.get(item.content) ?? 'pending'
 
-  // A plural completion only reaches here after earlier pending items piled up.
-  // The attempted in_progress may point at a later item (the report in the
-  // recorded incident): reset an attempted new in_progress so the first pending
-  // item becomes the next actionable one below.
-  if (attemptedCompletions > 1) {
-    for (const item of candidate) {
-      if (item.status === 'in_progress' && prevStatus.get(item.content) !== 'in_progress') item.status = 'pending'
+    // A plural completion only reaches here after earlier pending items piled up.
+    // The attempted in_progress may point at a later item (the report in the
+    // recorded incident): reset an attempted new in_progress so the first pending
+    // item becomes the next actionable one below.
+    if (attemptedCompletions > 1) {
+      for (const item of candidate) {
+        if (item.status === 'in_progress' && prevStatus.get(item.content) !== 'in_progress') item.status = 'pending'
+      }
     }
   }
 
   const inProgress = candidate.filter(item => item.status === 'in_progress')
-  for (const item of inProgress.slice(1)) item.status = 'pending'
+  if (!parallel) {
+    for (const item of inProgress.slice(1)) item.status = 'pending'
+  }
 
   if (inProgress.length === 0) {
     const pending = candidate.find(item => item.status === 'pending')
@@ -121,10 +120,6 @@ function currentSummary(prev) {
   return `Current todo list: ${completed} completed, ${inProgress} in_progress, ${pending} pending. ${list}`
 }
 
-function lineSafeJson(value) {
-  return JSON.stringify(value).replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029')
-}
-
 /** Render the reason for a denied todo_write from its audit verdict. */
 export function todoDenyReason(prev, next, verdict, options = {}) {
   const violations = verdict.details.violations
@@ -137,6 +132,6 @@ export function todoDenyReason(prev, next, verdict, options = {}) {
     }
   }
   lines.push(currentSummary(prev))
-  lines.push(`Legal next write (todo_write todos array): ${lineSafeJson(legalNextWrite(prev, next, options))}`)
+  lines.push(`Legal next write (todo_write arguments): ${formatTodoWriteInput(legalNextWrite(prev, next, options))}`)
   return lines.join('\n')
 }

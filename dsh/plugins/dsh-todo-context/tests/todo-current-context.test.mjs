@@ -1,13 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as plugin from '../index.js'
-import { mount, todo } from './session-state-ledger.host.mjs'
+import { PARALLEL_DESCRIPTION, SINGLE_ACTIVE_DESCRIPTION, mount, todo } from './session-state-ledger.host.mjs'
 
-test('todo:current is required and re-shows the numbered list, counts, in_progress and writeSeq after each accepted write', async () => {
+test('todo:current obeys host includeRuntimeContext (not required) and re-shows the numbered list, counts, in_progress and writeSeq', async () => {
   const h = await mount()
   const session = {}
   const def = h.contexts.get('todo:current')
-  assert.equal(def.required, true)
+  assert.notEqual(def.required, true)
 
   const first = await h.attempt(session, [
     todo('task a', 'in_progress'),
@@ -33,6 +33,66 @@ test('todo:current is required and re-shows the numbered list, counts, in_progre
   assert.match(next, /Current todo list \(session state\): 1 completed, 1 in progress, 1 pending\./)
   assert.match(next, /in_progress: "task b"/)
   assert.match(next, /writeSeq: 2/)
+})
+
+test('refresh path without toolSet falls back to ctx.tools.get without false D-TOOL warning and renders stale', async () => {
+  const h = await mount({ parallelPolicy: 'parallel-safe', staleAfterSteps: 10 }, { description: PARALLEL_DESCRIPTION })
+  const session = {}
+  h.drive(session, { type: 'todo/write', data: { todos: [todo('task a', 'in_progress'), todo('task b', 'pending')] } })
+  for (let index = 0; index < 10; index++) h.drive(session, { type: 'step/start', data: {} })
+
+  const text = h.contexts.get('todo:current').text({ agent: { session } })
+  assert.match(text, /Current todo list/)
+  assert.match(text, /Todo list stale: todo_write has not been called for at least 10 steps/)
+  assert.match(text, /reconcile the list/)
+  assert.equal(h.warnings.length, 0)
+})
+
+test('explicit toolSet excluding todo_write is treated as hidden even when ctx.tools.get has it', async () => {
+  const h = await mount({ parallelPolicy: 'parallel-safe' }, { description: PARALLEL_DESCRIPTION })
+  const session = {}
+  h.drive(session, { type: 'todo/write', data: { todos: [todo('task a', 'in_progress')] } })
+
+  const text = h.contexts.get('todo:current').text({
+    agent: { session },
+    scope: {},
+    toolSet: { view: () => new Map([['read_file', { name: 'read_file', description: 'read' }]]) },
+  })
+  assert.equal(text, '')
+  assert.equal(h.warnings.length, 0)
+})
+
+test('hidden or unavailable tool returns empty todo:current text', async () => {
+  const hiddenHost = await mount({ parallelPolicy: 'parallel-safe' }, { tools: { get: () => undefined } })
+  const session = {}
+  hiddenHost.drive(session, { type: 'todo/write', data: { todos: [todo('task a', 'in_progress')] } })
+  assert.equal(hiddenHost.contexts.get('todo:current').text({ agent: { session } }), '')
+  assert.equal(hiddenHost.warnings.length, 0)
+
+  const brokenHost = await mount({ parallelPolicy: 'parallel-safe' }, { tools: { get: () => { throw new Error('boom') } } })
+  brokenHost.drive(session, { type: 'todo/write', data: { todos: [todo('task a', 'in_progress')] } })
+  assert.equal(brokenHost.contexts.get('todo:current').text({ agent: { session } }), '')
+  assert.equal(brokenHost.warnings.filter(w => w.includes('boom')).length, 1)
+})
+
+test('todo:current internal exceptions are contained and logged once per reason (D-REQ)', async () => {
+  const h = await mount({ parallelPolicy: 'parallel-safe' }, { description: SINGLE_ACTIVE_DESCRIPTION })
+  const badSession = new Proxy({}, {
+    get() { throw new Error('corrupt session proxy') },
+  })
+  const text1 = h.contexts.get('todo:current').text({ agent: { session: badSession } })
+  const text2 = h.contexts.get('todo:current').text({ agent: { session: badSession } })
+  assert.equal(text1, '')
+  assert.equal(text2, '')
+  assert.equal(h.warnings.filter(w => w.includes('internal error in todo:current')).length, 0)
+
+  // Force an exception inside stateOf by passing a throwing agent getter
+  const throwingAgent = {
+    get session() { throw new Error('session getter exploded') },
+  }
+  assert.equal(h.contexts.get('todo:current').text({ agent: throwingAgent }), '')
+  assert.equal(h.contexts.get('todo:current').text({ agent: throwingAgent }), '')
+  assert.equal(h.warnings.filter(w => w.includes('internal error in todo:current (session getter exploded)')).length, 1)
 })
 
 test('a repeated identical write is allow-noop, resets stale and yields a different todo:current text', async () => {
@@ -87,20 +147,6 @@ test('a denied write leaves todo:current byte-identical and does not leak the de
   assert.match(denied.decision.reason, /not applied/)
   assert.equal(h.contexts.get('todo:current').text({ agent: { session } }), before)
   assert.doesNotMatch(before, /denied|not applied/i)
-})
-
-test('stale text is suppressed for a parallel todo_write description under legacy auto policy', async () => {
-  const h = await mount({ parallelPolicy: 'auto' })
-  const session = {}
-  h.drive(session, { type: 'todo/write', data: { todos: [todo('task a', 'in_progress'), todo('task b', 'pending')] } })
-  for (let index = 0; index < 10; index++) h.drive(session, { type: 'step/start', data: {} })
-  const context = h.contexts.get('todo:current')
-  const withDescription = description => context.text({
-    agent: { session },
-    toolSet: { view: () => new Map([['todo_write', { name: 'todo_write', description }]]) },
-  })
-  assert.doesNotMatch(withDescription('... several only when work runs in parallel ...'), /Todo list stale/)
-  assert.match(withDescription('... keep exactly one todo in_progress ...'), /Todo list stale/)
 })
 
 test('after an accepted write with pending work and no active item the context prompts todo_write', async () => {
