@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as plugin from '../index.js'
-import { PARALLEL_DESCRIPTION, SINGLE_ACTIVE_DESCRIPTION, toolSetWith } from './session-state-ledger.host.mjs'
+import { PARALLEL_DESCRIPTION, SINGLE_ACTIVE_DESCRIPTION, toolStepWith } from './session-state-ledger.host.mjs'
 import { TODO_DENY_TEXT, quoteTodoContent } from '../deny-reason.js'
 import { LEGAL_CHAIN, REPLAY_INITIAL, REPLAY_SEQ1026, REPLAY_SEQ122, REPLAY_SEQ209 } from './replay-fixtures.mjs'
 
@@ -40,9 +40,13 @@ async function mount(config = { audit: true }) {
 async function attempt(preExecute, session, todos, name = 'todo_write', options = {}) {
   let nextCalls = 0
   const agent = { session }
+  const description = options.description ?? SINGLE_ACTIVE_DESCRIPTION
   const exec = { name, arguments: { todos }, agent }
-  if (options.toolSet !== null) {
-    exec.toolSet = options.toolSet ?? toolSetWith(options.description ?? SINGLE_ACTIVE_DESCRIPTION)
+  if (options.definition !== null) {
+    exec.definition = options.definition ?? { name, description }
+  }
+  if (options.toolStep !== null) {
+    exec.toolStep = options.toolStep ?? toolStepWith(description)
   }
   const decision = await preExecute(exec, async () => {
     nextCalls += 1
@@ -209,19 +213,19 @@ test('a state read failure fails the call loudly instead of bypassing the gate',
   await assert.rejects(() => attempt(preExecute, session, [todo('alpha', 'pending')]), /broken todo projection/)
 })
 
-test('todo_write without an owning session backs off when toolSet is missing, and audits when toolSet is visible', async () => {
+test('todo_write without an owning session backs off when definition/toolStep is missing, and audits when definition is visible', async () => {
   const { preExecute, warnings } = await mount({ parallelPolicy: 'single-active', audit: true })
   let nextCalls = 0
-  const missingToolSet = await preExecute(
+  const missingContext = await preExecute(
     { name: 'todo_write', arguments: { todos: [todo('alpha', 'completed')] } },
     async () => {
       nextCalls += 1
       return { kind: 'allow' }
     },
   )
-  assert.deepEqual(missingToolSet, { kind: 'allow' })
+  assert.deepEqual(missingContext, { kind: 'allow' })
   assert.equal(nextCalls, 1)
-  assert.equal(warnings.filter(w => w.includes('toolSet missing')).length, 1)
+  assert.equal(warnings.filter(w => w.includes('exec.definition and toolStep missing')).length, 1)
 
   const agent = {}
   nextCalls = 0
@@ -230,7 +234,7 @@ test('todo_write without an owning session backs off when toolSet is missing, an
       name: 'todo_write',
       arguments: { todos: [todo('alpha', 'completed')] },
       agent,
-      toolSet: { view: scope => scope === agent ? new Map([['todo_write', { name: 'todo_write', description: SINGLE_ACTIVE_DESCRIPTION }]]) : new Map() },
+      definition: { name: 'todo_write', description: SINGLE_ACTIVE_DESCRIPTION },
     },
     async () => {
       nextCalls += 1
@@ -289,7 +293,7 @@ test('a parallel todo_write description skips the single-active audit gate', asy
       name: 'todo_write',
       arguments: { todos: [todo('alpha', 'in_progress'), todo('beta', 'in_progress')] },
       agent,
-      toolSet: { view: scope => scope === agent ? new Map([['todo_write', parallel]]) : new Map() },
+      definition: parallel,
     },
     async () => {
       nextCalls += 1

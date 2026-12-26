@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as plugin from '../index.js'
-import { SINGLE_ACTIVE_DESCRIPTION, contextWith, toolSetWith } from './session-state-ledger.host.mjs'
+import { SINGLE_ACTIVE_DESCRIPTION, contextWith, toolStepWith } from './session-state-ledger.host.mjs'
 
 async function mount(config, options = {}) {
   let definition
@@ -47,8 +47,8 @@ test('registers a todo:contract section guarded by todo_write visibility', async
   assert.equal(sectionDef.interpolate, false)
   assert.equal(typeof sectionDef.text, 'function')
 
-  const visible = { scope: {}, toolSet: toolSetWith(SINGLE_ACTIVE_DESCRIPTION) }
-  const hidden = { scope: {}, toolSet: { view: () => new Map([['read_file', {}]]) } }
+  const visible = { scope: {}, toolStep: toolStepWith(SINGLE_ACTIVE_DESCRIPTION) }
+  const hidden = { scope: {}, toolStep: { declarations: [{ name: 'read_file', description: 'read' }] } }
   assert.equal(sectionDef.text(visible), plugin.TODO_CONTRACT_TEXT)
   assert.equal(sectionDef.text(hidden), '')
   assert.equal(sectionDef.text({ scope: {} }), '')
@@ -292,10 +292,48 @@ test('turn-stopping does not steer when the list is complete or empty', async ()
   assert.equal(steered.length, 0)
 })
 
-test('inspectTodoTool reads the exact step toolSet and reports hidden/unavailable accurately', () => {
+test('inspectTodoTool reads the exact toolStep declarations and reports hidden/unavailable accurately', () => {
   const definition = { name: 'todo_write', description: 'x' }
-  assert.equal(plugin.inspectTodoTool({ toolSet: { view: () => new Map([['todo_write', definition]]) }, scope: {} }).status, 'visible')
-  assert.equal(plugin.inspectTodoTool({ toolSet: { view: () => new Map() }, scope: {} }).status, 'hidden')
+  assert.equal(plugin.inspectTodoTool({ toolStep: { declarations: [definition] }, scope: {} }).status, 'visible')
+  assert.equal(plugin.inspectTodoTool({ toolStep: { declarations: [] }, scope: {} }).status, 'hidden')
   assert.equal(plugin.inspectTodoTool({}).status, 'unavailable')
-  assert.equal(plugin.inspectTodoTool({ toolSet: { view: () => { throw new Error('no') } }, scope: {} }).status, 'unavailable')
+  assert.equal(plugin.inspectTodoTool({ toolStep: { declarations: 'bad' } }).status, 'unavailable')
+  assert.equal(plugin.inspectTodoTool({ toolStep: { get declarations() { throw new Error('no') } } }).status, 'unavailable')
+})
+
+test('inspectPtcSdkTodoTool parses top-level ToolArgsMap todo_write entries only', () => {
+  const sdk = (body) => `\`\`\`ts\ntype JsonValue = null;\n\ninterface ToolArgsMap {\n${body}\n}\n\ninterface ToolOutputMap {}\n\`\`\``
+  const parallelDoc = 'Record todos; several only when work runs in parallel.'
+  assert.deepEqual(
+    plugin.inspectPtcSdkTodoTool(sdk(`  /** ${parallelDoc} */\n  todo_write: { todos: JsonValue[] };`)),
+    { status: 'visible', description: parallelDoc },
+  )
+  assert.deepEqual(
+    plugin.inspectPtcSdkTodoTool(sdk('  /** While work remains, keep exactly one todo `in_progress`. */\n  todo_write: { todos: JsonValue[] };')),
+    { status: 'visible', description: 'While work remains, keep exactly one todo `in_progress`.' },
+  )
+  assert.deepEqual(
+    plugin.inspectPtcSdkTodoTool(sdk('  /** Contains escaped *\\/ comment closer. */\n  todo_write: { todos: JsonValue[] };')),
+    { status: 'visible', description: 'Contains escaped */ comment closer.' },
+  )
+  assert.deepEqual(
+    plugin.inspectPtcSdkTodoTool(sdk('  todo_write: { todos: JsonValue[] };')),
+    { status: 'visible', description: '' },
+  )
+  assert.deepEqual(
+    plugin.inspectPtcSdkTodoTool(sdk('  /** Read a file. */\n  read_file: {\n    /** Nested fake field. */\n    todo_write: string;\n  };')),
+    { status: 'hidden' },
+  )
+  assert.deepEqual(plugin.inspectPtcSdkTodoTool(sdk('')), { status: 'hidden' })
+  assert.deepEqual(plugin.inspectPtcSdkTodoTool(''), { status: 'hidden' })
+  assert.equal(plugin.inspectPtcSdkTodoTool('not an sdk section').status, 'unavailable')
+})
+
+test('inspectExecutionTodoTool prefers exec.definition over toolStep and handles PTC shapes', () => {
+  const todoDef = { name: 'todo_write', description: SINGLE_ACTIVE_DESCRIPTION }
+  const ptcStep = { declarations: [{ name: 'run_code', description: 'run' }] }
+  assert.equal(plugin.inspectExecutionTodoTool({ definition: todoDef, toolStep: ptcStep }).status, 'visible')
+  assert.equal(plugin.inspectExecutionTodoTool({ toolStep: { declarations: [todoDef] } }).status, 'visible')
+  assert.equal(plugin.inspectExecutionTodoTool({ toolStep: ptcStep }).status, 'hidden')
+  assert.equal(plugin.inspectExecutionTodoTool({}).status, 'unavailable')
 })

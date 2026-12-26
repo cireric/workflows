@@ -7,7 +7,7 @@ import {
   AUDIT_RULES,
   formatTodoWriteInput,
 } from '../rules.js'
-import { contextWith, mount, toolSetWith } from './session-state-ledger.host.mjs'
+import { contextWith, mount, toolStepWith } from './session-state-ledger.host.mjs'
 
 const todos = [
   { content: 'task a', status: 'in_progress' },
@@ -135,7 +135,7 @@ test('stale text is rendered in todo:current at 40 steps and stops after a write
 
 test('no extra steer hook exists for stale reminders', async () => {
   const h = await mount()
-  assert.deepEqual([...h.handlers.keys()].sort(), ['agent/turn-stopping', 'tools/pre-execute'])
+  assert.deepEqual([...h.handlers.keys()].sort(), ['agent/turn-stopping', 'system-prompt/assemble', 'tools/change', 'tools/pre-execute'])
 })
 
 test('both contracts distinguish active work from returning blocked items to pending before turn end', () => {
@@ -176,8 +176,8 @@ test('todo:contract respects visible description classification under default pa
   const section = h.sections.get('todo:contract')
   const parallel = 'While work remains, keep the todos being worked on `in_progress`, several only when work runs in parallel. '
   const single = 'While work remains, keep exactly one todo `in_progress`. '
-  assert.equal(section.text({ scope: {}, toolSet: toolSetWith(parallel) }), plugin.TODO_PARALLEL_CONTRACT_TEXT)
-  assert.equal(section.text({ scope: {}, toolSet: toolSetWith(single) }), plugin.TODO_CONTRACT_TEXT)
+  assert.equal(section.text({ scope: {}, toolStep: toolStepWith(parallel) }), plugin.TODO_PARALLEL_CONTRACT_TEXT)
+  assert.equal(section.text({ scope: {}, toolStep: toolStepWith(single) }), plugin.TODO_CONTRACT_TEXT)
   assert.equal(plugin.classifyTodoDescription(parallel), 'parallel')
   assert.equal(plugin.classifyTodoDescription(single), 'single-active')
   assert.equal(plugin.classifyTodoDescription('ambiguous wording'), 'unknown')

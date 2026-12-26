@@ -28,7 +28,7 @@ const dshRoot = locateDshRoot()
 const skip = dshRoot === undefined ? 'built DSH harness checkout unavailable' : false
 const ptcAvailable = dshRoot !== undefined
   && existsSync(path.join(dshRoot, 'packages/ptc-runtime/ptc-runtime/lib/index.js'))
-  && existsSync(path.join(dshRoot, 'packages/core/tool-executor-ptc/lib/index.js'))
+  && existsSync(path.join(dshRoot, 'packages/core/tool-registry-ptc/lib/index.js'))
 const ptcSkip = ptcAvailable ? false : 'built DSH PTC packages unavailable'
 
 let hostPromise
@@ -37,23 +37,37 @@ function loadHost() {
   if (hostPromise === undefined) {
     hostPromise = (async () => {
       const url = entry => pathToFileURL(path.join(dshRoot, entry)).href
-      const [cordis, testkit, loop, llm, session, tools, toolTodo] = await Promise.all([
+      const [
+        cordis, testkit, loop, llm, session, sessionStore,
+        sessionProjection, systemPrompt, tools, nativeRegistry, toolTodo,
+      ] = await Promise.all([
         import(url('vendor/cordis/lib/index.js')),
         import(url('packages/test-support/agent-loop-testkit/lib/index.js')),
         import(url('packages/core/agent-loop/lib/index.js')),
         import(url('packages/llm/llm/lib/index.js')),
         import(url('packages/core/session/lib/index.js')),
+        import(url('packages/core/session-store/lib/index.js')),
+        import(url('packages/session/session-projection/lib/index.js')),
+        import(url('packages/core/system-prompt/lib/index.js')),
         import(url('packages/core/tools/lib/index.js')),
+        import(url('packages/core/tool-registry-native/lib/index.js')),
         import(url('packages/todo/tool-todo/lib/index.js')),
       ])
       return {
         Context: cordis.Context,
         mountAgentLoopTestDependencies: testkit.mountAgentLoopTestDependencies,
+        MemorySessionDataService: testkit.MemorySessionDataService,
+        restoreCheckpoint: testkit.restoreCheckpoint,
         AgentLoop: loop.default,
         LlmAdapter: llm.LlmAdapter,
         ToolCallId: llm.ToolCallId,
         createUserMessage: llm.createUserMessage,
         SessionId: session.SessionId,
+        SessionStore: sessionStore.default,
+        SessionProjectionRegistry: sessionProjection.default,
+        SystemPrompt: systemPrompt.default,
+        ToolRuntime: tools.default,
+        NativeToolRegistry: nativeRegistry,
         defineTool: tools.defineTool,
         ToolTodo: toolTodo,
       }
@@ -64,11 +78,11 @@ function loadHost() {
 
 async function loadPtcRuntime() {
   const url = entry => pathToFileURL(path.join(dshRoot, entry)).href
-  const [ptcRuntime, ptcExecutor] = await Promise.all([
+  const [ptcRuntime, ptcRegistry] = await Promise.all([
     import(url('packages/ptc-runtime/ptc-runtime/lib/index.js')),
-    import(url('packages/core/tool-executor-ptc/lib/index.js')),
+    import(url('packages/core/tool-registry-ptc/lib/index.js')),
   ])
-  return { PtcRuntime: ptcRuntime.PtcRuntime, PtcToolExecutor: ptcExecutor }
+  return { PtcRuntime: ptcRuntime.PtcRuntime, PtcToolRegistry: ptcRegistry }
 }
 
 function textResponse(text) {
@@ -181,8 +195,8 @@ async function runTurn(host, ctx, agent, prompt = 'work through the task list') 
   })
 }
 
-function todoToolDescription(ctx) {
-  return ctx.tools.schemas().find(schema => schema.name === 'todo_write')?.description ?? ''
+function todoToolDescription(ctx, agent) {
+  return ctx.tools.get('todo_write', agent)?.description ?? ''
 }
 
 test('real DSH AgentLoop uses the host parallel clause, injects the parallel contract, and accepts batch completion', { skip }, async () => {
@@ -208,7 +222,7 @@ test('real DSH AgentLoop uses the host parallel clause, injects the parallel con
     ],
   })
   try {
-    assert.equal(TodoContext.classifyTodoDescription(todoToolDescription(ctx)), 'parallel')
+    assert.equal(TodoContext.classifyTodoDescription(todoToolDescription(ctx, agent)), 'parallel')
     await runTurn(host, ctx, agent)
 
     assert.equal(adapter.requests.length, 3)
@@ -249,7 +263,7 @@ test('real DSH AgentLoop with allowParallelInProgress false selects the single-a
     ],
   })
   try {
-    assert.equal(TodoContext.classifyTodoDescription(todoToolDescription(ctx)), 'single-active')
+    assert.equal(TodoContext.classifyTodoDescription(todoToolDescription(ctx, agent)), 'single-active')
     await runTurn(host, ctx, agent)
 
     const firstPrompt = requestText(adapter.requests[0])
@@ -530,12 +544,15 @@ test('real DSH AgentLoop restores stock todo_write behavior after unloading dsh-
     await runTurn(host, ctx, agent, 'after unload')
 
     const afterRequest = adapter.requests[3]
-    const afterSystemPrompt = afterRequest.messages
+    const latestSystemMessage = afterRequest.messages
       .filter(message => message.role === 'system')
-      .map(message => contentText(message.content))
-      .join('\n')
-    assert.ok(!afterSystemPrompt.includes(TodoContext.TODO_PARALLEL_CONTRACT_TEXT))
-    assert.ok(!afterSystemPrompt.includes(TodoContext.TODO_CONTRACT_TEXT))
+      .at(-1)
+    const latestSystemText = contentText(latestSystemMessage?.content)
+    // DSH incremental system prompt admission retains earlier system messages
+    // until compaction and appends a retirement notice on section disposal.
+    assert.match(latestSystemText, /The earlier instructions from todo:contract no longer apply\./)
+    assert.ok(!latestSystemText.includes(TodoContext.TODO_PARALLEL_CONTRACT_TEXT))
+    assert.ok(!latestSystemText.includes(TodoContext.TODO_CONTRACT_TEXT))
     const latestRuntime = afterRequest.messages
       .filter(message => message.source?.kind === 'runtime-context')
       .at(-1)
@@ -547,10 +564,10 @@ test('real DSH AgentLoop restores stock todo_write behavior after unloading dsh-
   }
 })
 
-test('real DSH SessionProjectionRegistry throws on corrupted same-version row and replays cleanly from seq 0', { skip }, async () => {
+test('real DSH SessionProjectionRegistry drops corrupted same-version row and replays cleanly from seq 0', { skip }, async () => {
   const host = await loadHost()
   const accepted = [{ content: 'replayed task', status: 'in_progress' }]
-  const { ctx, agent, warnings } = await mountLoop({
+  const { ctx, agent } = await mountLoop({
     allowParallel: true,
     config: { parallelPolicy: 'parallel-safe' },
     id: 'it-todo-context-hydrate-recovery',
@@ -559,25 +576,33 @@ test('real DSH SessionProjectionRegistry throws on corrupted same-version row an
       textResponse('Done.'),
     ],
   })
+  const replayCtx = new host.Context()
   try {
     await runTurn(host, ctx, agent)
     const events = agent.session.snapshotEvents()
     const corruptedCheckpoint = {
       todoContext: { ver: 5, seq: events.at(-1).seq, val: { bad: true } },
     }
-    const freshSession = ctx.sessions.create(host.SessionId('it-todo-context-hydrate-replay'))
-    assert.throws(
-      () => ctx.sessionProjections.hydrate(freshSession, corruptedCheckpoint, events, 0),
-      /invalid todo state/,
-    )
-    assert.equal(warnings.filter(w => w.includes('discarding corrupted cache row')).length, 1)
+    const replayWarnings = captureWarnings(replayCtx)
+    await replayCtx.plugin(host.SessionStore)
+    await replayCtx.plugin(host.MemorySessionDataService)
+    await replayCtx.plugin(host.SessionProjectionRegistry)
+    await replayCtx.plugin(host.SystemPrompt, {})
+    await replayCtx.plugin(host.ToolRuntime)
+    await replayCtx.plugin(host.NativeToolRegistry)
+    await replayCtx.plugin(TodoContext, { parallelPolicy: 'parallel-safe' })
 
-    // Retry from empty checkpoint reconstructs full state from seq 0.
-    ctx.sessionProjections.hydrate(freshSession, {}, events, 0)
-    const restored = ctx.sessionProjections.checkpoint(freshSession).todoContext
-    assert.equal(restored.ver, 5)
-    assert.deepEqual(restored.val.todos, accepted)
+    const restored = host.restoreCheckpoint(replayCtx, corruptedCheckpoint, {
+      header: agent.session.header,
+      events,
+      inheritedEventCount: agent.session.inheritedEventCount,
+      eventState: 'snapshot',
+    })
+    assert.equal(replayWarnings.filter(w => w.includes('discarding corrupted cache row')).length, 1)
+    assert.equal(restored.checkpoint.todoContext.ver, 5)
+    assert.deepEqual(restored.checkpoint.todoContext.val.todos, accepted)
   } finally {
+    await replayCtx.fiber.dispose()
     await ctx.fiber.dispose()
   }
 })
@@ -606,10 +631,8 @@ test('real Cordis loader rejects removed parallelPolicy "auto" and unknown keys 
   }
 })
 
-test('real DSH PTC executor routes nested todo_write through pre-execute audit and refreshes todo:current', { skip: ptcSkip }, async () => {
-  const host = await loadHost()
-  const { PtcRuntime } = await loadPtcRuntime()
-  class ScriptedPtcRuntime extends PtcRuntime {
+function createScriptedPtcRuntime(PtcRuntime) {
+  return class ScriptedPtcRuntime extends PtcRuntime {
     constructor(ctx) {
       super(ctx)
       this.language = 'typescript'
@@ -631,14 +654,20 @@ test('real DSH PTC executor routes nested todo_write through pre-execute audit a
       this.programs.push(action)
       try {
         const value = await todoWrite({ todos: action.todos })
-        return { logs: ['ok'], result: value }
+        return { output: [{ type: 'text', text: 'ok' }], value }
       } catch (error) {
-        return { logs: [], failure: { kind: 'runtime', message: error instanceof Error ? error.message : String(error) } }
+        return { output: [], error: { kind: 'exception', message: error instanceof Error ? error.message : String(error) } }
       }
     }
   }
+}
 
-  const { ctx, agent, adapter } = await mountLoop({
+test('real DSH PTC registry injects contract, routes nested todo_write through pre-execute audit, and refreshes todo:current', { skip: ptcSkip }, async () => {
+  const host = await loadHost()
+  const { PtcRuntime } = await loadPtcRuntime()
+  const ScriptedPtcRuntime = createScriptedPtcRuntime(PtcRuntime)
+
+  const { ctx, agent, adapter, warnings } = await mountLoop({
     allowParallel: true,
     depsOptions: { tools: { mode: 'ptc' }, workingDirectory: true },
     config: { parallelPolicy: 'parallel-safe', audit: true, guard: false },
@@ -661,7 +690,12 @@ test('real DSH PTC executor routes nested todo_write through pre-execute audit a
   try {
     await runTurn(host, ctx, agent)
     assert.equal(adapter.requests.length, 3)
-    assert.match(requestText(adapter.requests[1]), /Current todo list \(session state\): 0 completed, 0 in progress, 1 pending\./)
+    const firstPrompt = requestText(adapter.requests[0])
+    assert.ok(firstPrompt.includes(TodoContext.TODO_PARALLEL_CONTRACT_TEXT))
+    assert.ok(!firstPrompt.includes(TodoContext.TODO_CONTRACT_TEXT))
+    const secondPrompt = requestText(adapter.requests[1])
+    assert.match(secondPrompt, /Current todo list \(session state\): 0 completed, 0 in progress, 1 pending\./)
+    assert.match(secondPrompt, /writeSeq: 1/)
     const events = agent.session.snapshotEvents()
     const writes = events.filter(event => event.type === 'todo/write')
     assert.equal(writes.length, 1)
@@ -671,7 +705,67 @@ test('real DSH PTC executor routes nested todo_write through pre-execute audit a
     assert.equal(dispatches[0].data.isError, false)
     assert.equal(dispatches[1].data.isError, true)
     assert.match(JSON.stringify(dispatches[1]), /H2_COMPLETED_FROM_PENDING/)
+    assert.equal(warnings.filter(w => w.includes('dsh-todo-context:')).length, 0)
   } finally {
     await ctx.fiber.dispose()
+  }
+})
+
+test('real DSH PTC registry supports stale refresh, guard steer, and respects tools.restrict({ deny })', { skip: ptcSkip }, async () => {
+  const host = await loadHost()
+  const { PtcRuntime } = await loadPtcRuntime()
+  const ScriptedPtcRuntime = createScriptedPtcRuntime(PtcRuntime)
+
+  const { ctx, agent, adapter, warnings } = await mountLoop({
+    allowParallel: true,
+    depsOptions: { tools: { mode: 'ptc' }, workingDirectory: true },
+    config: { staleAfterSteps: 1, parallelPolicy: 'parallel-safe', audit: false, guard: true },
+    id: 'it-todo-context-ptc-guard-stale',
+    setup: async (ctx) => {
+      await ctx.plugin(ScriptedPtcRuntime)
+    },
+    script: [
+      toolCallResponse(host, 'ptc-1', 'run_code', {
+        description: 'Start active ptc task',
+        code: JSON.stringify({ todos: [{ content: 'ptc active', status: 'in_progress' }] }),
+      }),
+      textResponse('Stopping with active stale todo.'),
+      textResponse('Done after steer.'),
+    ],
+  })
+  try {
+    await runTurn(host, ctx, agent)
+    assert.equal(adapter.requests.length, 3)
+    assert.ok(requestText(adapter.requests[0]).includes(TodoContext.TODO_PARALLEL_CONTRACT_TEXT))
+    assert.match(requestText(adapter.requests[1]), /Todo list stale: todo_write has not been called for at least 1 steps\./)
+    const guardSplices = agent.session.snapshotEvents()
+      .filter(event => event.type === 'agent/inbox/spliced')
+      .filter(event => (event.data?.inserted ?? []).some(message => message?.source?.kind === 'dsh-todo-context'))
+    assert.equal(guardSplices.length, 1)
+    assert.equal(warnings.filter(w => w.includes('dsh-todo-context:')).length, 0)
+  } finally {
+    await ctx.fiber.dispose()
+  }
+
+  const restricted = await mountLoop({
+    allowParallel: true,
+    depsOptions: { tools: { mode: 'ptc' }, workingDirectory: true },
+    config: { parallelPolicy: 'parallel-safe', audit: false, guard: true },
+    id: 'it-todo-context-ptc-restricted',
+    setup: async (ctx) => {
+      await ctx.plugin(ScriptedPtcRuntime)
+    },
+    script: [textResponse('No todo_write binding visible.')],
+  })
+  try {
+    restricted.agent.ctx.tools.restrict({ deny: ['todo_write'] })
+    await runTurn(host, restricted.ctx, restricted.agent)
+    const prompt = requestText(restricted.adapter.requests[0])
+    assert.ok(!prompt.includes(TodoContext.TODO_PARALLEL_CONTRACT_TEXT))
+    assert.ok(!prompt.includes(TodoContext.TODO_CONTRACT_TEXT))
+    assert.doesNotMatch(prompt, /Current todo list \(session state\)/)
+    assert.equal(restricted.warnings.filter(w => w.includes('dsh-todo-context:')).length, 0)
+  } finally {
+    await restricted.ctx.fiber.dispose()
   }
 })

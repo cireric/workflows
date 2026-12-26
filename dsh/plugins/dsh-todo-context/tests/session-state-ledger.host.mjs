@@ -4,12 +4,12 @@ export const todo = (content, status) => ({ content, status })
 export const SINGLE_ACTIVE_DESCRIPTION = 'While work remains, keep exactly one todo `in_progress`. '
 export const PARALLEL_DESCRIPTION = 'While work remains, keep the todos being worked on `in_progress`, several only when work runs in parallel. '
 
-export function toolSetWith(description) {
-  return { view: () => new Map([['todo_write', { name: 'todo_write', description }]]) }
+export function toolStepWith(description) {
+  return { declarations: [{ name: 'todo_write', description }] }
 }
 
 export function contextWith(session, description = SINGLE_ACTIVE_DESCRIPTION) {
-  return { agent: { session }, scope: {}, toolSet: toolSetWith(description) }
+  return { agent: { session }, scope: {}, toolStep: toolStepWith(description) }
 }
 
 export const inboxSpliced = message => ({
@@ -83,9 +83,14 @@ export async function mount(config = { audit: true, guard: true }, options = {})
     const preExecute = handlers.get('tools/pre-execute')
     let nextCalls = 0
     const agent = { session }
-    const exec = { name: options.name ?? 'todo_write', arguments: { todos }, agent }
-    if (options.toolSet !== null) {
-      exec.toolSet = options.toolSet ?? toolSetWith(options.description ?? SINGLE_ACTIVE_DESCRIPTION)
+    const name = options.name ?? 'todo_write'
+    const description = options.description ?? SINGLE_ACTIVE_DESCRIPTION
+    const exec = { name, arguments: { todos }, agent }
+    if (options.definition !== null) {
+      exec.definition = options.definition ?? { name, description }
+    }
+    if (options.toolStep !== null) {
+      exec.toolStep = options.toolStep ?? toolStepWith(description)
     }
     const next = async () => {
       nextCalls += 1

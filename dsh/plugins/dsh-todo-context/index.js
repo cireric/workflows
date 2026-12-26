@@ -13,7 +13,8 @@
  * parallelPolicy: `parallel-safe` (default), `single-active` (explicit override), `off`.
  *
  * Extension points: ctx.sessionProjections.register, ctx.systemPrompt.section,
- * ctx.systemPrompt.context, ctx.on('tools/pre-execute'), ctx.on('agent/turn-stopping').
+ * ctx.systemPrompt.context, ctx.on('system-prompt/assemble'),
+ * ctx.on('tools/change'), ctx.on('tools/pre-execute'), ctx.on('agent/turn-stopping').
  */
 
 import { randomUUID } from 'node:crypto'
@@ -248,31 +249,69 @@ function classifyToolDefinition(definition) {
 }
 
 /**
- * Inspect the step's visible todo_write definition strictly via `context.toolSet`.
+ * Inspect the step's directly declared todo_write definition via `context.toolStep`.
  * @internal Test seam — not a public plugin API.
  */
 export function inspectTodoTool(context) {
-  const toolSet = context?.toolSet
-  if (toolSet === undefined || toolSet === null) return { status: 'unavailable', reason: 'toolSet missing' }
-  if (typeof toolSet.view !== 'function') return { status: 'unavailable', reason: 'toolSet.view missing' }
-  const scope = context?.scope ?? context?.agent
-  if (scope === undefined || scope === null) return { status: 'unavailable', reason: 'toolSet scope missing' }
-  let view
+  const toolStep = context?.toolStep
+  if (toolStep === undefined || toolStep === null) return { status: 'unavailable', reason: 'toolStep missing' }
+  let declarations
   try {
-    view = toolSet.view(scope)
+    declarations = toolStep.declarations
   } catch (error) {
-    return { status: 'unavailable', reason: `toolSet.view failed: ${errorMessage(error)}` }
+    return { status: 'unavailable', reason: `toolStep.declarations failed: ${errorMessage(error)}` }
   }
-  if (view === null || view === undefined || typeof view.get !== 'function') {
-    return { status: 'unavailable', reason: 'toolSet view malformed' }
-  }
+  if (!Array.isArray(declarations)) return { status: 'unavailable', reason: 'toolStep.declarations missing' }
   let definition
   try {
-    definition = view.get(TODO_TOOL_NAME)
+    definition = declarations.find(entry => entry?.name === TODO_TOOL_NAME)
   } catch (error) {
-    return { status: 'unavailable', reason: `toolSet view failed: ${errorMessage(error)}` }
+    return { status: 'unavailable', reason: `toolStep.declarations failed: ${errorMessage(error)}` }
   }
   return classifyToolDefinition(definition)
+}
+
+/**
+ * Inspect the step-pinned `tools:sdk` section rendered by `PtcToolRegistry`.
+ * Only matches top-level `ToolArgsMap` members (2-space indent) so nested
+ * parameter fields cannot spoof visibility.
+ * @internal Test seam — not a public plugin API.
+ */
+export function inspectPtcSdkTodoTool(sdkText) {
+  if (typeof sdkText !== 'string' || sdkText.trim() === '') return { status: 'hidden' }
+  const marker = 'interface ToolArgsMap {'
+  const start = sdkText.indexOf(marker)
+  if (start < 0) return { status: 'unavailable', reason: 'tools:sdk ToolArgsMap missing' }
+  const lines = sdkText.slice(start + marker.length).split('\n')
+  const memberPrefix = `  ${TODO_TOOL_NAME}:`
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]
+    if (line === '}') break
+    if (!line.startsWith(memberPrefix)) continue
+    const prev = i > 0 ? lines[i - 1] : undefined
+    if (typeof prev === 'string' && prev.startsWith('  /** ') && prev.endsWith(' */')) {
+      const description = prev.slice('  /** '.length, -' */'.length).replaceAll(String.raw`*\/`, '*/')
+      return { status: 'visible', description }
+    }
+    return { status: 'visible', description: '' }
+  }
+  return { status: 'hidden' }
+}
+
+/**
+ * Inspect todo_write during `tools/pre-execute`. Prefers `exec.definition`,
+ * which DSH pins for both Native and PTC nested calls; falls back to
+ * `exec.toolStep` when `definition` is absent.
+ * @internal Test seam — not a public plugin API.
+ */
+export function inspectExecutionTodoTool(exec) {
+  if (exec?.definition !== undefined && exec?.definition !== null) {
+    return classifyToolDefinition(exec.definition)
+  }
+  if (exec?.toolStep !== undefined && exec?.toolStep !== null) {
+    return inspectTodoTool(exec)
+  }
+  return { status: 'unavailable', reason: 'exec.definition and toolStep missing' }
 }
 
 /**
@@ -292,17 +331,30 @@ export function inspectRegisteredTodoTool(ctx, agent) {
 }
 
 /**
- * Inspect todo_write for the runtime-context refresh path. When `context.toolSet`
- * is explicitly provided, it is authoritative (never falls back to registered
- * definitions); only when `toolSet` is absent (AgentLoop refreshContext) does it
- * approximate visibility via `ctx.tools.get(todo_write, agent)`.
+ * Inspect todo_write for the runtime-context refresh path. When `context.toolStep`
+ * is explicitly provided, it is authoritative. Otherwise reuses the last
+ * step-pinned visibility cached from `system-prompt/assemble` (covering PTC
+ * bindings and step-level hiding), falling back to `ctx.tools.get(todo_write, agent)`
+ * only when no assembly cache exists.
  * @internal Test seam — not a public plugin API.
  */
-export function inspectRefreshTodoTool(ctx, context) {
-  if (context?.toolSet !== undefined && context?.toolSet !== null) {
+export function inspectRefreshTodoTool(ctx, context, cachedInfo) {
+  if (context?.toolStep !== undefined && context?.toolStep !== null) {
     return inspectTodoTool(context)
   }
+  if (cachedInfo !== undefined) return cachedInfo
   return inspectRegisteredTodoTool(ctx, context?.agent)
+}
+
+function contractTextForMode(mode) {
+  if (mode === 'single-active') return TODO_CONTRACT_TEXT
+  if (mode === 'parallel-safe') return TODO_PARALLEL_CONTRACT_TEXT
+  return ''
+}
+
+function cacheKeyOf(context) {
+  const candidate = context?.agent ?? context?.scope
+  return candidate !== undefined && candidate !== null && typeof candidate === 'object' ? candidate : undefined
 }
 
 /**
@@ -403,12 +455,19 @@ export async function apply(ctx, config = {}) {
     apply: foldTodoContext,
   })
 
+  // Step-pinned visibility captured at system-prompt/assemble so refreshContext
+  // and agent/turn-stopping stay consistent under both Native and PTC roots.
+  let lastStepInfo = new WeakMap()
+  ctx.on('tools/change', () => {
+    lastStepInfo = new WeakMap()
+  })
+
   // Hard gate (opt-in): audit todo_write against the accepted list before the
   // body runs. A denial never dispatches, so no todo/write event is appended and
   // state stays untouched. State read failures propagate loudly (never bypass).
   ctx.on('tools/pre-execute', async (exec, next) => {
     if (exec.name !== TODO_TOOL_NAME) return next()
-    const info = inspectInfo(inspectTodoTool({ toolSet: exec.toolSet, scope: exec.agent }))
+    const info = inspectInfo(inspectExecutionTodoTool(exec))
     const mode = resolveDisciplineMode(info, parallelPolicy)
     if (mode === 'off' || !audit) return next()
     const session = exec.agent?.session
@@ -421,8 +480,9 @@ export async function apply(ctx, config = {}) {
     return { kind: 'deny', reason: todoDenyReason(prev, nextTodos, verdict, { parallel }) }
   })
 
-  // Static guidance lives in the system prompt and is contributed only when
-  // todo_write is in this step's toolSet and the resolved mode is active.
+  // Static guidance lives in the system prompt and is contributed when
+  // todo_write is directly declared in toolStep (Native) or populated below in
+  // the system-prompt/assemble waterfall from tools:sdk (PTC).
   ctx.systemPrompt.section({
     name: 'todo:contract',
     order: ctx.systemPrompt.getSectionOrder('TOOL_GOAL') + 1,
@@ -430,9 +490,7 @@ export async function apply(ctx, config = {}) {
       try {
         const info = inspectInfo(inspectTodoTool(context))
         const mode = resolveDisciplineMode(info, parallelPolicy)
-        if (mode === 'single-active') return TODO_CONTRACT_TEXT
-        if (mode === 'parallel-safe') return TODO_PARALLEL_CONTRACT_TEXT
-        return ''
+        return contractTextForMode(mode)
       } catch (error) {
         warnReq('todo:contract', error)
         return ''
@@ -449,7 +507,9 @@ export async function apply(ctx, config = {}) {
     text: context => {
       if (context.agent === undefined) return ''
       try {
-        const info = inspectInfo(inspectRefreshTodoTool(ctx, context))
+        const key = cacheKeyOf(context)
+        const cached = key === undefined ? undefined : lastStepInfo.get(key)
+        const info = inspectInfo(inspectRefreshTodoTool(ctx, context, cached))
         if (info.status !== 'visible') return ''
         const mode = resolveDisciplineMode(info, parallelPolicy)
         return todoContextText(todoContext.stateOf(context.agent.session), staleAfterSteps, mode)
@@ -460,6 +520,45 @@ export async function apply(ctx, config = {}) {
     },
   })
 
+  // Under a PTC root, `tools:sdk` (order 5000) renders after `todo:contract`
+  // (order 2401), and `ctx.tools.get()` only exposes `run_code`. Resolve the
+  // step-pinned SDK bindings here, cache visibility for refreshContext/guard,
+  // and update existing entries (respecting host includeRuntimeContext).
+  ctx.on('system-prompt/assemble', (assembly, context, next) => {
+    try {
+      let info = inspectTodoTool(context)
+      let fromPtcSdk = false
+      if (info.status === 'hidden' && Array.isArray(assembly?.sections)) {
+        const sdkSection = assembly.sections.find(section => section?.name === 'tools:sdk')
+        if (sdkSection !== undefined && typeof sdkSection.text === 'string' && sdkSection.text.trim() !== '') {
+          info = inspectPtcSdkTodoTool(sdkSection.text)
+          fromPtcSdk = true
+        }
+      }
+      if (info.status === 'visible' || info.status === 'hidden') {
+        const key = cacheKeyOf(context)
+        if (key !== undefined) lastStepInfo.set(key, info)
+      }
+      if (fromPtcSdk) {
+        inspectInfo(info)
+        const mode = resolveDisciplineMode(info, parallelPolicy)
+        const contractSection = Array.isArray(assembly?.sections)
+          ? assembly.sections.find(section => section?.name === 'todo:contract')
+          : undefined
+        if (contractSection !== undefined) contractSection.text = contractTextForMode(mode)
+        const currentContext = Array.isArray(assembly?.contexts)
+          ? assembly.contexts.find(entry => entry?.name === 'todo:current')
+          : undefined
+        if (currentContext !== undefined && context?.agent !== undefined && info.status === 'visible') {
+          currentContext.text = todoContextText(todoContext.stateOf(context.agent.session), staleAfterSteps, mode)
+        }
+      }
+    } catch (error) {
+      warnReq('system-prompt/assemble', error)
+    }
+    return next()
+  })
+
   // Opt-in turn-stopping guard: steer at most once per turn when an in_progress
   // todo remains (in parallel-safe mode, mentions stale boundary when also stale).
   ctx.on('agent/turn-stopping', ({ agent }) => {
@@ -467,7 +566,7 @@ export async function apply(ctx, config = {}) {
     let state
     let mode
     try {
-      const info = inspectInfo(inspectRegisteredTodoTool(ctx, agent))
+      const info = inspectInfo(lastStepInfo.get(agent) ?? inspectRegisteredTodoTool(ctx, agent))
       mode = resolveDisciplineMode(info, parallelPolicy)
       if (mode === 'off' || !guard) return
       state = todoContext.stateOf(agent.session)

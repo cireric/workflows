@@ -35,7 +35,7 @@ test('todo:current obeys host includeRuntimeContext (not required) and re-shows 
   assert.match(next, /writeSeq: 2/)
 })
 
-test('refresh path without toolSet falls back to ctx.tools.get without false D-TOOL warning and renders stale', async () => {
+test('refresh path without toolStep falls back to ctx.tools.get without false D-TOOL warning and renders stale', async () => {
   const h = await mount({ parallelPolicy: 'parallel-safe', staleAfterSteps: 10 }, { description: PARALLEL_DESCRIPTION })
   const session = {}
   h.drive(session, { type: 'todo/write', data: { todos: [todo('task a', 'in_progress'), todo('task b', 'pending')] } })
@@ -48,17 +48,24 @@ test('refresh path without toolSet falls back to ctx.tools.get without false D-T
   assert.equal(h.warnings.length, 0)
 })
 
-test('explicit toolSet excluding todo_write is treated as hidden even when ctx.tools.get has it', async () => {
+test('explicit toolStep or cached assembly hiding todo_write keeps todo:current empty even when ctx.tools.get has it', async () => {
   const h = await mount({ parallelPolicy: 'parallel-safe' }, { description: PARALLEL_DESCRIPTION })
   const session = {}
+  const agent = { session }
   h.drive(session, { type: 'todo/write', data: { todos: [todo('task a', 'in_progress')] } })
 
   const text = h.contexts.get('todo:current').text({
-    agent: { session },
-    scope: {},
-    toolSet: { view: () => new Map([['read_file', { name: 'read_file', description: 'read' }]]) },
+    agent,
+    scope: agent,
+    toolStep: { declarations: [{ name: 'read_file', description: 'read' }] },
   })
   assert.equal(text, '')
+  assert.equal(h.warnings.length, 0)
+
+  const assemble = h.handlers.get('system-prompt/assemble')
+  const assembly = { sections: [], contexts: [], variables: {} }
+  await assemble(assembly, { agent, scope: agent, toolStep: { declarations: [{ name: 'read_file', description: 'read' }] } }, async () => assembly)
+  assert.equal(h.contexts.get('todo:current').text({ agent }), '')
   assert.equal(h.warnings.length, 0)
 })
 

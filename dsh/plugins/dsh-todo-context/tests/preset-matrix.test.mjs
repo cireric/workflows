@@ -29,7 +29,11 @@ test('plugin patch leaves host preset and tool-todo policy untouched and opts in
   assert.match(active, /guard: false/)
 })
 
-test('static host preset matrix keeps all shipped todo presets parallel', { skip }, async () => {
+function assertReminderNotEnabled(presetText, label) {
+  assert.doesNotMatch(presetText, /reminder:\s*\n\s*enabled:\s*true/, `${label} must not enable tool-todo built-in reminder alongside dsh-todo-context`)
+}
+
+test('static host preset matrix keeps all shipped todo presets parallel and leaves built-in reminder disabled', { skip }, async () => {
   const [standard, ptc, cordis, minimal] = await Promise.all([
     readFile(path.join(presetDir, 'standard.patch.yml'), 'utf8'),
     readFile(path.join(presetDir, 'ptc.patch.yml'), 'utf8'),
@@ -40,6 +44,9 @@ test('static host preset matrix keeps all shipped todo presets parallel', { skip
   assert.match(ptc, /allowParallelInProgress: true/)
   assert.match(cordis, /allowParallelInProgress: true/)
   assert.doesNotMatch(minimal, /tool-todo/)
+  assertReminderNotEnabled(standard, 'standard')
+  assertReminderNotEnabled(ptc, 'ptc')
+  assertReminderNotEnabled(cordis, 'cordis')
 
   const opsCandidates = [
     process.env.DSH_OPS_PRESET_FILE,
@@ -49,5 +56,6 @@ test('static host preset matrix keeps all shipped todo presets parallel', { skip
   if (opsFile) {
     const ops = await readFile(opsFile, 'utf8')
     assert.match(ops, /allowParallelInProgress: true/)
+    assertReminderNotEnabled(ops, 'ops-ptc')
   }
 })

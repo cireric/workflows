@@ -19,7 +19,8 @@
 - 宿主实际校验只有：`content` 非空且唯一、`status` 合法；`allowParallelInProgress: false` 时 `in_progress` 不超过一个。宿主不规定状态转移、完成次数、完成证据或 `completed` 的不可变性。
 - `todo/write` 是 log-only 事件，不是 SurfaceEventType；`todos` projection 在 `turn/start` 清空、`turn/end` 保留供 UI 展示；`todo_write` 的成功结果只返回三个计数，不返回完整清单。
 - 宿主对未声明 `isConcurrencySafe` 的工具按 exclusive 顺序调度；`todo_write` 未声明并发安全，因此同一批中的多次调用不会并发读取同一份上一清单。宿主若改变该调度语义，审计的并发假设必须重新评估。
-- 宿主的 runtime-context 提供商在请求刷新路径（`refreshContext`）中不含当前 step 的 `toolSet`；`todo:contract` 的 assembly 路径则包含它。
+- 宿主的 runtime-context 提供商在请求刷新路径（`refreshContext`）中不含当前 step 的 `toolStep`；`todo:contract` 的 assembly 路径包含 `toolStep`。在 PTC 根注册表下，`ctx.tools.get()` 与 `toolStep.declarations` 仅暴露 `run_code`，不暴露程序内 binding（`todo_write`），但 `tools:sdk` section（order 5000）在 `system-prompt/assemble` waterfall 前渲染完成，且 `tools/pre-execute` 的 `exec.definition` 经宿主 step 级校验与绑定。
+- 宿主 `@deepseek-ai/dsh-tool-todo` 提供默认关闭的内置 `config.reminder`（`enabled: false`，`intervalSteps: 64`）；随附 preset 均未启用。启用本插件时须保持宿主内置 `reminder.enabled` 为 `false`，避免 stale 提醒双发。
 
 ### 2.2 要解决的问题
 
@@ -52,10 +53,11 @@
 
 **工具状态**
 
-- 有当前 step 的 `toolSet` 时，以 `toolSet.view(scope).get('todo_write')` 的结果为准：拿到定义且 `description` 为字符串 → `visible`；拿不到定义（未注册或被该 step 排除）→ `hidden`；读取抛错或形态异常 → `unavailable`。
-- 只有在无法取得 `toolSet` 的路径（主要是 runtime-context 刷新路径）才允许用 `ctx.tools.get('todo_write', agent)` 的 scope 可见注册定义作近似：`undefined` → `hidden`，异常 → `unavailable`。正常刷新路径通过该兜底解析成功不得记为诊断。
-- `todo:contract` 与 `tools/pre-execute` 审计只认当前 step 的 `toolSet`；没有 `toolSet` 时按 `unavailable` 退避，不输出契约、不审计。
-- 当前 step 的 `toolSet` 明确存在且不含 `todo_write` 时，即使 scope 可见注册存在，也视为 `hidden`，不输出契约、清单或 stale。
+- 有当前 step 的 `toolStep` 时，优先以 `toolStep.declarations` 中名为 `todo_write` 的定义为准：拿到定义且 `description` 为字符串 → `visible`；读取抛错或形态异常 → `unavailable`；未直接声明时在 Native 根下为 `hidden`。
+- 在 PTC 根下（`toolStep` 不直接声明 `todo_write` 且 `assembly.sections` 含非空 `tools:sdk`），在 `system-prompt/assemble` waterfall 中解析 `interface ToolArgsMap` 顶层（2 空格缩进）的 `todo_write:` 成员及其 JSDoc：`visible`（含提取并反转义 `*\/` 的 `description`）/ 缺失 → `hidden` / 缺乏 `ToolArgsMap` → `unavailable`。
+- `system-prompt/assemble` 将确定性 step 结果（`visible`/`hidden`）按 agent 隔离缓存，并在 `tools/change` 事件时清空；`refreshContext` 与 `agent/turn-stopping` 在缺 `toolStep` 时优先复用该缓存，仅在无缓存时才以 `ctx.tools.get('todo_write', agent)` 的 scope 可见定义近似（正常回退不记诊断）。
+- `tools/pre-execute` 审计优先读宿主已按 step 校验并绑定的 `exec.definition`（兼容 Native 与 PTC 嵌套调用）；缺失时才回退 `exec.toolStep`；两者皆缺时按 `unavailable` 退避并记录 `D-TOOL`，不得使用 `ctx.tools.get` 兜底。
+- 当前 step 的 `toolStep`（或 `system-prompt/assemble` 缓存）明确判定为 `hidden` 时，即使 `ctx.tools.get` 存在注册定义，也不输出契约、清单或 stale。
 
 **description 分类**
 
@@ -95,7 +97,7 @@
 
 - `todo_write` 被宿主接受后，插件必须在后续请求的 runtime context 中回显：计数、编号完整清单、状态、当前 `in_progress`、当前 turn 内单调递增的上下文版本号（`writeSeq`；每次被接受的写入都递增，包括 no-op）。
 - 可见性、模式与输出条件按 §4.0；清单为空时 `todo:current` 不贡献文本。
-- 状态变化必须能在真实 AgentLoop 的 runtime-context 刷新路径中出现，不得依赖只存在于初始 assembly 的上下文入参。刷新路径先用当前 `toolSet`，缺失时用 `ctx.tools.get('todo_write', agent)` 的 scope 可见注册定义近似；两者都不可用才按工具不可用退避（不出现清单与 stale）。正常刷新路径缺 `toolSet` 但通过兜底解析成功，不得记为诊断；`todo:contract` 与 `tools/pre-execute` 审计不得使用该兜底。
+- 状态变化必须能在真实 AgentLoop 的 runtime-context 刷新路径中出现，不得依赖只存在于初始 assembly 的上下文入参。刷新路径先用当前 `toolStep`，缺失时优先复用 `system-prompt/assemble` 缓存的 step 级结果（覆盖 PTC 与 step 级隐藏），无缓存时才用 `ctx.tools.get('todo_write', agent)` 的 scope 可见注册定义近似；两者都不可用才按工具不可用退避（不出现清单与 stale）。正常刷新路径缺 `toolStep` 但通过缓存或兜底解析成功，不得记为诊断；`tools/pre-execute` 审计不得使用 `ctx.tools.get` 兜底。
 - 被拒绝的写入、被宿主校验驳回的写入不得改变回注文本和插件状态。
 - 回注的 `content` 必须单行化、去除控制字符、JSON 引号包裹并截断，确保不能凭空伪造清单项或规则行。规范清洗顺序：换行/U+2028/U+2029 转空格 → 去除其余控制字符 → 截断到最多 80 个 UTF-16 码元（超出加 `…`）→ JSON 引号包裹。清单回注与拒绝原因必须共用同一渲染函数。
 - 默认遵循宿主 `includeRuntimeContext` 开关：不写死 `required: true`，也不新增强制保留该 context 的配置项；宿主关闭可选 runtime context 时，清单回注与 stale 一并不可见。
@@ -161,7 +163,7 @@
 - **NFR-2 单一规则源（MUST）**：audit code、契约文本、拒绝文案、合法示例由附录 A 的同一规则表派生；契约示例与拒绝原因的合法下一写共用同一渲染、统一为完整入参形态 `{"todos":[...]}`；新增/修改规则只需改一处，并通过测试保证覆盖完整。
 - **NFR-3 上下文成本（MUST）**：runtime context 只在可见信息变化时改变；每个 step 不得重复注入相同内容。stale 提醒不新增上限/退避配置：每个 `staleAfterSteps` 边界最多新增一条文本变化的 snapshot，频率由 `staleAfterSteps` 控制、每条长度由当时清单决定；该成本事实写入文档。
 - **NFR-4 宿主版本韧性（MUST/SHOULD）**：对宿主 description 的识别使用规范化完整子句，不依赖单个关键词；未知时安全退避（MUST）。若宿主将来提供公开的并行策略能力，优先改用公开能力（SHOULD）；若宿主引入 step 级条件可见性，refresh 路径的 scope 近似必须改用宿主的 step 能力或退避（MUST）。
-- **NFR-5 测试覆盖真实路径（MUST）**：除纯函数单元测试外，必须有真实 AgentLoop + 真实 `dsh-tool-todo` 集成测试，覆盖 `allowParallelInProgress` 为 true/false、Minimal 无工具、runtime-context 刷新路径下的 stale、opt-in 审计拒绝、guard 的 `turn-stopping` → `agent/inbox/spliced` 投递与不重复、卸载恢复。测试不能只靠手工构造带 `toolSet` 的上下文而漏掉宿主真实刷新路径。目标验收环境中集成测试必须实际执行且 0 skipped；skip 只允许用于本地开发环境，不得计入验收证据。
+- **NFR-5 测试覆盖真实路径（MUST）**：除纯函数单元测试外，必须有真实 AgentLoop + 真实 `dsh-tool-todo` 集成测试，覆盖 Native 与 PTC 根注册表、`allowParallelInProgress` 为 true/false、Minimal 无工具、PTC `tools.restrict({ deny })`、runtime-context 刷新路径下的 stale、opt-in 审计拒绝、guard 的 `turn-stopping` → `agent/inbox/spliced` 投递与不重复、卸载 retirement 恢复，以及随附 preset 未启用宿主内置 `reminder`。测试不能只靠手工构造上下文而漏掉宿主真实刷新路径。目标验收环境中集成测试必须实际执行且 0 skipped；skip 只允许用于本地开发环境，不得计入验收证据。
 
 ## 6. 非目标
 
@@ -174,9 +176,9 @@
 
 ## 7. 验收标准
 
-- **AC-1 宿主矩阵与降级**：`allowParallelInProgress: true`（并行 description）+ 默认 `parallel-safe` 时出现并行契约与中性 stale；`false` 时出现单活跃契约；Minimal 或工具 hidden/unavailable 时契约不出现、`todo:current` 与 stale 不出现。`parallel-safe` 下 visible + description unknown/冲突：只显示 `todo:current` 清单，无契约/stale/audit/guard，记一次 D-DESC。`off` 下 visible：只显示 `todo:current` 清单，无其他输出。显式 `single-active` + 宿主并行 description：单活跃契约/stale/审计/守卫，记一次冲突 D-DESC（C3 例外）。刷新路径缺 `toolSet` 时按 `ctx.tools.get` 的可见注册定义解析，不丢清单/stale、不记误报；step `toolSet` 明确存在且不含 `todo_write` 时按 `hidden` 不输出任何贡献（即使 scope 注册存在）。
+- **AC-1 宿主矩阵与降级**：`allowParallelInProgress: true`（并行 description）+ 默认 `parallel-safe` 时出现并行契约与中性 stale（Native 与 PTC 根均成立）；`false` 时出现单活跃契约；Minimal、PTC `restrict({ deny: ['todo_write'] })` 或工具 hidden/unavailable 时契约不出现、`todo:current` 与 stale 不出现。`parallel-safe` 下 visible + description unknown/冲突：只显示 `todo:current` 清单，无契约/stale/audit/guard，记一次 D-DESC。`off` 下 visible：只显示 `todo:current` 清单，无其他输出。显式 `single-active` + 宿主并行 description：单活跃契约/stale/审计/守卫，记一次冲突 D-DESC（C3 例外）。刷新路径缺 `toolStep` 时优先复用 `system-prompt/assemble` 缓存，无缓存时按 `ctx.tools.get` 解析，不丢清单/stale、不记误报；step `toolStep`（或缓存）判定 `hidden` 时不输出任何贡献（即使 `ctx.tools.get` 存在）。随附 preset 均不启用宿主内置 `tool-todo.reminder`。
 - **AC-2 清单回注**：接受一次 `todo_write` 后，下一次真实请求包含完整清单、计数、当前 `in_progress` 和递增 `writeSeq`；拒绝或宿主驳回的写入不改变文本与状态；相同清单 no-op 写入仍产生新的 `writeSeq`；空清单不输出文本；宿主关闭 `includeRuntimeContext` 时 `todo:current` 不出现。
-- **AC-3 stale 真实可见**：在宿主默认 `includeRuntimeContext: true` 下，`staleAfterSteps: N` 与真实 AgentLoop 中经过 N 个 step 未写入后，请求消息出现 stale 文本，2N 时文本再次变化，接受写入后消失；无 `pending`/`in_progress` 时不出现；该测试不得依赖手工构造的 `toolSet` 上下文；刷新路径缺 `toolSet` 但工具可见时 stale 仍出现，且不产生误报诊断。
+- **AC-3 stale 真实可见**：在宿主默认 `includeRuntimeContext: true` 下，`staleAfterSteps: N` 与真实 AgentLoop（Native 与 PTC）中经过 N 个 step 未写入后，请求消息出现 stale 文本，2N 时文本再次变化，接受写入后消失；无 `pending`/`in_progress` 时不出现；该测试不得依赖手工构造的 `toolStep` 上下文；刷新路径缺 `toolStep` 但工具可见时 stale 仍出现，且不产生误报诊断。
 - **AC-4 默认非侵入**：默认配置下宿主原本接受的 `todo_write` 全部放行，无额外 user-role steer；卸载插件后宿主行为恢复。
 - **AC-5 审计**：启用 `audit` 后，每个规则 code 都有拒绝文案和合法下一写；拒绝不产生 `todo/write`，状态逐字节不变；并行模式不得套用单活跃 H1/H3，也不得悄悄新增未声明的批量完成限制；合法下一写为完整 `{"todos":[...]}` 入参并可通过当前策略的 audit；拒绝原因按 H5→H1→H2→H3→H4→STRUCTURE 报告主 code 并列出全部违规；同一输入重复审计结果相同；状态读取失败使调用失败而不是放行或伪造 deny；显式 `single-active` 对并行宿主按单活跃审计。
 - **AC-6 守卫**：启用 `guard` 后，单活跃模式（含显式 `single-active`）与并行安全模式在 turn 结束且仍有 `in_progress` 时均最多 steer 一次（不论是否已达 stale 阈值；并行安全模式在同时 stale 时附带 stale 步数提示）；模型忽略后同 turn 不重复 steer；只有 `pending` 不触发；隐藏/退避模式不触发；投递经真实 `agent/inbox/spliced` 观察；`turn/start` 复位。

@@ -12,7 +12,9 @@
 - dsh-ops 的 OPS(PTC)：`allowParallelInProgress: true`；
 - Minimal：没有 `tool-todo` / `todo_write`。
 
-本插件 bundle 配置与代码 schema 默认值均为 `parallelPolicy: parallel-safe`、`staleAfterSteps: 10`、`audit: false`、`guard: false`。所有含 `todo_write` 的 preset 均获得并行安全增强（并行契约、清单回显、stale 提醒）。
+本插件兼容 DSH `0.3.0-rc.5`（Native 与 PTC 根注册表）。bundle 配置与代码 schema 默认值均为 `parallelPolicy: parallel-safe`、`staleAfterSteps: 10`、`audit: false`、`guard: false`。所有含 `todo_write` 的 preset 均获得并行安全增强（并行契约、清单回显、stale 提醒）。
+
+**内置 reminder 互斥约定**：DSH `@deepseek-ai/dsh-tool-todo` 新增了可选 `config.reminder`（默认 `enabled: false`，随附 preset 均未启用）。启用 `dsh-todo-context` 时须保持宿主 `tool-todo.reminder.enabled` 为 `false`，避免与本插件的 stale 提醒双发。
 
 ## parallelPolicy
 
@@ -24,9 +26,11 @@
 
 `auto` 已移除，在 `Config(raw)`、`Config['~standard'].validate(raw)` 与 `apply()` 加载边界均报迁移错误并指向 `parallel-safe`。未知/拼错键与已移除键（`maxStaleReminders`）同样在加载边界报错。
 
-工具解析规则：
-- `todo:contract` 与 `tools/pre-execute` 只认当前 step 的 `toolSet`；缺失时按 `unavailable` 退避并记录一次 `D-TOOL`。
-- `todo:current` 在宿主 `refreshContext` 路径不传 `toolSet` 时，回退到 `ctx.tools.get('todo_write', agent)` 的 scope 可见定义且不记误报；若 `toolSet` 明确存在且不含 `todo_write`，则按 `hidden` 不输出任何贡献。
+工具解析规则（DSH `0.3.0-rc.5`）：
+- **Native `todo:contract`**：读当前 step 的 `context.toolStep.declarations`；缺失时按 `unavailable` 退避并记录一次 `D-TOOL`。
+- **PTC `todo:contract` / `todo:current`（`tools:sdk`）**：PTC 根注册表下 `ctx.tools.get()` 与 `toolStep.declarations` 仅暴露 `run_code`。插件在 `system-prompt/assemble` waterfall 中读取已渲染的 `tools:sdk` section（仅匹配 `interface ToolArgsMap` 顶层 2 空格缩进的 `todo_write:` 成员及其 JSDoc），补写同一步的 `todo:contract` 与已存在的 `todo:current`（自动遵守宿主 `includeRuntimeContext` 开关），并将确定性可见性（`visible`/`hidden`）写入按 agent 隔离的 step 缓存（在 `tools/change` 时清空）。
+- **`tools/pre-execute`（`audit`）**：优先读 `exec.definition`（宿主在 Native 与 PTC 嵌套调用中均已完成 step 级校验与绑定）；缺失时才回退 `exec.toolStep`；两者皆缺时按 `unavailable` 退避并记录一次 `D-TOOL`。
+- **`todo:current`（`refreshContext`）与 `agent/turn-stopping`（`guard`）**：若 `context.toolStep` 存在则以其为准；否则优先复用 `system-prompt/assemble` 缓存的 step 级结果（兼容 PTC 绑定与 step 级隐藏），仅在无缓存时回退到 `ctx.tools.get('todo_write', agent)` 且不记误报。
 
 ## 它做什么
 
@@ -56,5 +60,5 @@
 - 诊断统一以 `dsh-todo-context:` 开头，优先走 `ctx.logger.warn`，缺失时走 `console.warn`，按具体 reason 在插件实例内去重：`D-CONFIG`（加载失败）、`D-STATE`（损坏缓存行抛出触发重放）、`D-TOOL`（工具不可用）、`D-DESC`（未知/冲突描述）、`D-REQ`（请求/边界路径内部异常，不打断宿主执行，无空 `catch`）。
 - 不改 DSH 上游，不改任何 shipped preset 或 `tool-todo` 的 `allowParallelInProgress`。
 - 不新增模型工具、命令、服务、UI、协议或 session 事件类型。
-- 长期去向：若宿主 `SECTION_ORDERS` 提供 `TOOL_TODO` 或公开并行策略能力，优先迁移至公开接口。
-- 验证：`node --test tests/*.test.mjs`（含真实 DSH AgentLoop、`refreshContext` stale、guard 投递、卸载恢复、缓存重放恢复、Cordis Config 校验、PTC 嵌套调用及 preset 矩阵；缺少已构建 DSH 环境时对应集成测试 skip）。
+- 长期去向：若宿主 `SECTION_ORDERS` 提供 `TOOL_TODO`、在 `ctx.tools`/`ToolStep` 暴露 PTC binding 可见性，或公开只读并行策略能力，优先迁移至公开接口，替代 description 子句识别与 `tools:sdk` 解析。
+- 验证：`DSH_HARNESS_ROOT=~/.dsh/dsh-harness node --test tests/*.test.mjs`（含真实 DSH AgentLoop、Native 与 PTC 根注册表、`refreshContext` stale、guard 投递、卸载 retirement 恢复、`restoreCheckpoint` 损坏行重放恢复、Cordis Config 校验及 preset 矩阵；缺少已构建 DSH 环境时对应集成测试 skip）。

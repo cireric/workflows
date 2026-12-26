@@ -167,7 +167,7 @@ test('single-active policy overrides parallel description with one D-DESC confli
   assert.equal(allowed.decision.kind, 'allow')
 
   // Hidden tool must back off even in single-active mode.
-  const hiddenCtx = { agent: { session }, scope: {}, toolSet: { view: () => new Map() } }
+  const hiddenCtx = { agent: { session }, scope: {}, toolStep: { declarations: [] } }
   assert.equal(h.sections.get('todo:contract').text(hiddenCtx), '')
   assert.equal(h.contexts.get('todo:current').text(hiddenCtx), '')
 
@@ -198,15 +198,72 @@ test('off policy leaves only todo:current list display, disables gate/guard, and
   assert.equal(h.warnings.length, 0)
 })
 
-test('missing toolSet backs off on contract and audit and records one D-TOOL diagnostic', async () => {
+test('missing toolStep/definition backs off on contract and audit and records one D-TOOL diagnostic each', async () => {
   const h = await mount({ parallelPolicy: 'parallel-safe', audit: true }, { description: SINGLE_ACTIVE_DESCRIPTION })
   const session = {}
   assert.equal(h.sections.get('todo:contract').text({ scope: {} }), '')
   assert.equal(h.sections.get('todo:contract').text({ scope: {} }), '')
-  assert.equal(h.warnings.filter(w => w.includes('todo_write unavailable (toolSet missing)')).length, 1)
-  const allowed = await h.attempt(session, [todo('a', 'completed')], { toolSet: null })
+  assert.equal(h.warnings.filter(w => w.includes('todo_write unavailable (toolStep missing)')).length, 1)
+  const allowed = await h.attempt(session, [todo('a', 'completed')], { definition: null, toolStep: null })
   assert.equal(allowed.decision.kind, 'allow')
-  assert.equal(h.warnings.filter(w => w.includes('todo_write unavailable (toolSet missing)')).length, 1)
+  assert.equal(h.warnings.filter(w => w.includes('todo_write unavailable (exec.definition and toolStep missing)')).length, 1)
+})
+
+test('PTC system-prompt/assemble resolves tools:sdk, caches visibility for refreshContext and guard, and clears on tools/change', async () => {
+  const sdkWithTodo = `interface ToolArgsMap {\n  /** ${PARALLEL_DESCRIPTION.trim()} */\n  todo_write: { todos: JsonValue[] };\n}`
+  const sdkWithoutTodo = 'interface ToolArgsMap {\n  /** Read a file. */\n  read_file: { path: string };\n}'
+  const ptcStep = { declarations: [{ name: 'run_code', description: 'run' }] }
+  const h = await mount(
+    { parallelPolicy: 'parallel-safe', staleAfterSteps: 1, guard: true },
+    { tools: { get: () => undefined } },
+  )
+  const session = {}
+  const { agent, steered } = guardAgent(h, session)
+  h.drive(session, { type: 'todo/write', data: { todos: [todo('ptc item', 'in_progress')] } })
+  h.drive(session, { type: 'step/start', data: {} })
+
+  const assemble = h.handlers.get('system-prompt/assemble')
+  const toolsChange = h.handlers.get('tools/change')
+  const context = { agent, scope: agent, toolStep: ptcStep }
+
+  // Step with todo_write in tools:sdk populates both sections and caches visibility.
+  const contractSection = { name: 'todo:contract', order: 2401, text: '', interpolate: false }
+  const currentContext = { name: 'todo:current', order: 101, text: '', interpolate: false }
+  const assembly = {
+    sections: [contractSection, { name: 'tools:sdk', order: 5000, text: sdkWithTodo, interpolate: false }],
+    contexts: [currentContext],
+    variables: {},
+  }
+  await assemble(assembly, context, async () => assembly)
+  assert.equal(contractSection.text, plugin.TODO_PARALLEL_CONTRACT_TEXT)
+  assert.match(currentContext.text, /Current todo list \(session state\): 0 completed, 1 in progress, 0 pending\./)
+  assert.match(currentContext.text, /Todo list stale: todo_write has not been called for at least 1 steps\./)
+
+  // refreshContext (no toolStep) reuses cached PTC visibility.
+  const refreshed = h.contexts.get('todo:current').text({ agent })
+  assert.match(refreshed, /Current todo list \(session state\)/)
+  assert.match(refreshed, /Todo list stale/)
+
+  // Guard uses cached PTC visibility.
+  h.handlers.get('agent/turn-stopping')({ agent, turn: 1 })
+  assert.equal(steered.length, 1)
+
+  // tools/change invalidates cache, so fallback ctx.tools.get (undefined under PTC) returns ''.
+  toolsChange()
+  assert.equal(h.contexts.get('todo:current').text({ agent }), '')
+
+  // Restricted PTC without todo_write in tools:sdk stays silent with zero warnings.
+  const restrictedContract = { name: 'todo:contract', order: 2401, text: 'stale', interpolate: false }
+  const restrictedCurrent = { name: 'todo:current', order: 101, text: '', interpolate: false }
+  const restrictedAssembly = {
+    sections: [restrictedContract, { name: 'tools:sdk', order: 5000, text: sdkWithoutTodo, interpolate: false }],
+    contexts: [restrictedCurrent],
+    variables: {},
+  }
+  await assemble(restrictedAssembly, context, async () => restrictedAssembly)
+  assert.equal(restrictedContract.text, '')
+  assert.equal(restrictedCurrent.text, '')
+  assert.equal(h.warnings.length, 0)
 })
 
 test('auditTodoWrite parallel option relaxes H1/H3 while retaining H2/H4/H5', () => {
