@@ -45,7 +45,7 @@ bin/url2md --config ./config.yaml --download-images \
 - `--limit N` 接受正整数，分别限制每个列表页或问题页去重后的新候选数，不保证写出 N 篇，也不限制直接传入的单篇链接。
 - `--delay SEC` 接受非负数，单位为秒。实际间隔还会叠加 `delay_jitter` 指定范围内的随机延迟。
 - 图片默认保留远程链接。`--download-images` 为实验性功能，默认写入输出目录下的 `images/`；`--no-download-images` 可临时关闭配置中启用的下载。两者不能同时使用。
-- X 帖子和内嵌长文使用公开的 `/<用户名>/status/<推文 ID>` 链接。不要把 `/i/article/` 后的文章 ID 当作推文 ID。
+- X 帖子和内嵌长文使用公开的 `/<用户名>/status/<推文 ID>` 链接；独立长文使用 `/<用户名>/article/<文章 ID>` 或 `/i/article/<文章 ID>` 链接。不要把文章 ID 当作推文 ID。
 
 ### 配置与路径
 

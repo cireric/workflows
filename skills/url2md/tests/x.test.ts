@@ -1,13 +1,18 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
-import { offlineBrowser } from './helpers.ts'
+import { offlineBrowser, testConfig } from './helpers.ts'
 import { findChromePath } from '../src/browser/manager.ts'
-import { buildXArticle, extractXDom, fetchXMeta, statusIdFromUrl, type XMeta } from '../src/platforms/x.ts'
+import { buildXArticle, extractXDom, fetchXMeta, statusIdFromUrl, xAdapter, type XMeta } from '../src/platforms/x.ts'
+import { articleIdFromUrl, buildXStandaloneArticle } from '../src/platforms/x-article.ts'
+import { PLATFORMS } from '../src/platforms/registry.ts'
 import { ExtractError } from '../src/errors.ts'
+import { assertTarget } from '../src/app.ts'
 
 const skip = !findChromePath()
 const STATUS_ID = '2129810628533440681'
+const ARTICLE_ID = '2135264449074450534'
+const ARTICLE_URL = `https://x.com/yusen/article/${ARTICLE_ID}`
 const ARTICLE_TITLE = '提示词终极指南：土豆姐 lauren 是怎么跟 AI 对话的？（附 12 套大白话提示词写法）'
 const META: XMeta = {
   id: STATUS_ID,
@@ -23,6 +28,147 @@ test('resolves the status id from x.com and twitter.com links', () => {
   assert.equal(statusIdFromUrl('https://x.com/SUOHA_AI/status/2129810628533440681'), STATUS_ID)
   assert.equal(statusIdFromUrl('https://twitter.com/anyone/status/2129810628533440681?s=20'), STATUS_ID)
   assert.equal(statusIdFromUrl('https://x.com/SUOHA_AI'), '')
+})
+
+test('resolves standalone article ids without confusing them with status ids', () => {
+  assert.equal(articleIdFromUrl(ARTICLE_URL), ARTICLE_ID)
+  assert.equal(articleIdFromUrl(`https://x.com/i/article/${ARTICLE_ID}`), ARTICLE_ID)
+  assert.equal(articleIdFromUrl(`https://twitter.com/writer/article/${ARTICLE_ID}?s=20`), ARTICLE_ID)
+  assert.equal(articleIdFromUrl(`https://x.com/yusen/status/${STATUS_ID}`), '')
+  assert.equal(articleIdFromUrl('https://x.com/yusen'), '')
+})
+
+test('accepts X article URL form changes only for the same article', () => {
+  const context = { config: testConfig(), platformConfig: PLATFORMS.x, platformId: 'x' as const }
+  assert.doesNotThrow(() => assertTarget(`https://x.com/i/article/${ARTICLE_ID}`, ARTICLE_URL, context))
+  assert.doesNotThrow(() => assertTarget(ARTICLE_URL, `https://twitter.com/i/article/${ARTICLE_ID}`, context))
+  assert.throws(
+    () => assertTarget(ARTICLE_URL, 'https://x.com/yusen/article/2135264449074450535', context),
+    /navigation target changed/,
+  )
+  assert.throws(
+    () => assertTarget(ARTICLE_URL, 'https://x.com/i/flow/login', context),
+    /navigation target changed/,
+  )
+})
+
+const ARTICLE_HTML = `
+  <div class="bg-primary min-h-dvh">
+    <div class="mx-auto max-w-[696px]">
+      <h1 class="font-article" data-article-part="title">The Unscalable：那些无法被 AI 加速的东西</h1>
+      <div data-article-part="byline">
+        <a href="/yusen"><span data-article-share="name">Yusen DAI | 戴雨森</span></a>
+        <span><bdi>@yusen</bdi><time datetime="2026-12-22T06:41:30.000Z">12月22日</time><span>6 分钟阅读</span></span>
+      </div>
+      <div data-engagement-action="reply"><button>93</button></div>
+      <div class="mt-7" data-article-part="body">
+        <style>.noise { color: red }</style>
+        <div class="x-article-body">
+          <div class="contents" data-article-body-html="">
+            <p>第一段正文</p>
+            <h2>章节</h2>
+            <p>含 <strong>重点</strong> 与图片</p>
+            <p><img src="https://offline.test/media/cover.jpg" alt=""></p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+`
+
+test('extracts a standalone X article with its byline and rich body', { skip }, async () => {
+  const browser = await offlineBrowser()
+  try {
+    const page = await browser.newPage()
+    await page.route(ARTICLE_URL, route => route.fulfill({
+      contentType: 'text/html; charset=utf-8',
+      body: ARTICLE_HTML,
+    }))
+    await page.goto(ARTICLE_URL, { waitUntil: 'domcontentloaded' })
+    const article = await xAdapter.extractArticle(page, {
+      config: testConfig(),
+      platformConfig: PLATFORMS.x,
+      platformId: 'x',
+      requestedUrl: ARTICLE_URL,
+    })
+    assert.equal(article.title, 'The Unscalable：那些无法被 AI 加速的东西')
+    assert.equal(article.author, '@yusen')
+    assert.equal(article.date, '2026-12-22T06:41:30.000Z')
+    assert.equal(article.url, ARTICLE_URL)
+    assert.match(article.contentHtml, /<h2>章节<\/h2>/)
+    assert.match(article.contentHtml, /<strong>重点<\/strong>/)
+    assert.doesNotMatch(article.contentHtml, /noise|6 分钟阅读|93/)
+    assert.deepEqual(article.images, ['https://offline.test/media/cover.jpg'])
+    assert.deepEqual(article.warnings, [])
+    assert.equal(article.fidelity, 'full')
+  } finally {
+    await browser.close()
+  }
+})
+
+test('reports a missing standalone article body instead of returning an empty article', { skip }, async () => {
+  const browser = await offlineBrowser()
+  try {
+    const page = await browser.newPage()
+    await page.setContent('<h1 data-article-part="title">只有标题</h1>')
+    await assert.rejects(
+      () => buildXStandaloneArticle(page, { articleId: ARTICLE_ID, pageUrl: ARTICLE_URL }),
+      (error: unknown) => error instanceof ExtractError && /x_article_body_not_found/.test(error.message),
+    )
+  } finally {
+    await browser.close()
+  }
+})
+
+test('canonicalizes /i/article URLs to the author path for dedupe', { skip }, async () => {
+  const browser = await offlineBrowser()
+  try {
+    const page = await browser.newPage()
+    const shortUrl = `https://x.com/i/article/${ARTICLE_ID}`
+    await page.route(shortUrl, route => route.fulfill({
+      contentType: 'text/html; charset=utf-8',
+      body: ARTICLE_HTML,
+    }))
+    await page.goto(shortUrl, { waitUntil: 'domcontentloaded' })
+    const article = await xAdapter.extractArticle(page, {
+      config: testConfig(),
+      platformConfig: PLATFORMS.x,
+      platformId: 'x',
+      requestedUrl: shortUrl,
+    })
+    assert.equal(article.url, ARTICLE_URL)
+    assert.equal(article.author, '@yusen')
+  } finally {
+    await browser.close()
+  }
+})
+
+test('falls back to byline profile link and date text, and flags media', { skip }, async () => {
+  const browser = await offlineBrowser()
+  try {
+    const page = await browser.newPage()
+    await page.setContent(`
+      <h1 data-article-part="title">Fallback</h1>
+      <div data-article-part="byline">
+        <a href="/yusen">Yusen</a>
+        <time>2026年12月22日</time>
+      </div>
+      <div data-article-part="body">
+        <div data-article-body-html="">
+          <p>Body</p>
+          <video src="https://offline.test/media/clip.mp4"></video>
+        </div>
+      </div>
+    `)
+    const article = await buildXStandaloneArticle(page, { articleId: ARTICLE_ID, pageUrl: ARTICLE_URL })
+    assert.equal(article.author, '@yusen')
+    assert.equal(article.date, '2026年12月22日')
+    assert.equal(article.url, ARTICLE_URL)
+    assert.deepEqual(article.warnings, ['x_media_missing'])
+    assert.equal(article.fidelity, 'partial')
+  } finally {
+    await browser.close()
+  }
 })
 
 test('X metadata stops on access restrictions for the rest of the batch', async () => {

@@ -5,6 +5,7 @@ import { assertPageAccessible } from './browser/guards.ts'
 import { SiteBlockedError } from './errors.ts'
 import { adapterFor, detectPlatform, isArticlePage, isListPage } from './platforms/index.ts'
 import { statusIdFromUrl } from './platforms/x.ts'
+import { articleIdFromUrl } from './platforms/x-article.ts'
 import { PLATFORMS } from './platforms/registry.ts'
 import type { CrawlItem, CrawlOptions, CrawlResult, CrawlStatus, ExtractContext } from './types.ts'
 import { downloadImages } from './output/images.ts'
@@ -40,13 +41,18 @@ async function openPage(
   assertTarget(url, page.url(), context)
 }
 
-function assertTarget(requested: string, actual: string, context: ExtractContext) {
+/** Rejects a navigation that leaves the requested target, except X status/article id form changes. */
+export function assertTarget(requested: string, actual: string, context: ExtractContext): void {
   const source = new URL(normalizeUrl(requested))
   const target = new URL(normalizeUrl(actual))
   if (source.protocol === 'http:' && target.protocol === 'https:') source.protocol = 'https:'
   if (context.platformId === 'x' && /^(x|twitter)\.com$/.test(target.hostname) &&
-      target.protocol === 'https:' && statusIdFromUrl(source.href) &&
-      statusIdFromUrl(source.href) === statusIdFromUrl(target.href)) return
+      target.protocol === 'https:') {
+    const sourceStatus = statusIdFromUrl(source.href)
+    if (sourceStatus && sourceStatus === statusIdFromUrl(target.href)) return
+    const sourceArticle = articleIdFromUrl(source.href)
+    if (sourceArticle && sourceArticle === articleIdFromUrl(target.href)) return
+  }
   if (source.origin !== target.origin || source.pathname.replace(/\/$/, '') !== target.pathname.replace(/\/$/, '') ||
       source.search !== target.search || source.hash !== target.hash) throw new Error('navigation target changed')
 }

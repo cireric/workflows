@@ -21,6 +21,9 @@ test('detects platforms from URL patterns', async () => {
     ['https://sspai.com/post/123', 'sspai'],
     ['https://www.reddit.com/r/test/comments/abc/post/', 'reddit'],
     ['https://x.com/user/status/123', 'x'],
+    ['https://x.com/yusen/article/2135264449074450534', 'x'],
+    ['https://x.com/i/article/2135264449074450534', 'x'],
+    ['https://twitter.com/yusen/article/2135264449074450534', 'x'],
     ['https://example.com/post', 'generic'],
   ]
   for (const [url, expected] of cases) {

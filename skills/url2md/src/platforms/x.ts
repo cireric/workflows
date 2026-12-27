@@ -4,6 +4,7 @@ import { cleanText } from '../extract/dom.ts'
 import { ExtractError, isAccessRestricted } from '../errors.ts'
 import { assertPageAccessible } from '../browser/guards.ts'
 import { definePlatform } from './define.ts'
+import { articleIdFromUrl, extractXArticle } from './x-article.ts'
 
 const META_ENDPOINT = 'https://cdn.syndication.twimg.com/tweet-result'
 const DESKTOP_UA =
@@ -447,7 +448,13 @@ export async function buildXArticle(page: Page, options: XBuildOptions): Promise
 }
 
 async function extractArticle(page: Page, context: ExtractContext): Promise<Article> {
-  const statusId = statusIdFromUrl(context.requestedUrl ?? page.url())
+  const requested = context.requestedUrl ?? page.url()
+  const articleId = articleIdFromUrl(requested)
+  if (articleId) {
+    if (articleId !== articleIdFromUrl(page.url())) throw new ExtractError('x article changed')
+    return extractXArticle(page, articleId)
+  }
+  const statusId = statusIdFromUrl(requested)
   if (statusId !== statusIdFromUrl(page.url())) throw new ExtractError('x status changed')
   if (!statusId) throw new ExtractError('x status id not found in url')
   const found = await page.waitForFunction(findFocal, statusId, { timeout: 20_000 }).catch(() => null)
@@ -466,5 +473,8 @@ export const xAdapter: PlatformAdapter = { extractArticle }
 
 export const x = definePlatform(xAdapter, {
   name: 'X/Twitter',
-  article_patterns: ['(?:x|twitter)\\.com/[^/]+/status/\\d+'],
+  article_patterns: [
+    '(?:x|twitter)\\.com/[^/]+/status/\\d+',
+    '(?:x|twitter)\\.com/[^/]+/article/\\d+',
+  ],
 })
